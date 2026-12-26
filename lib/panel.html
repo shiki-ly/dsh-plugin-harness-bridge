@@ -1,0 +1,3228 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+  (function () {
+    var params = new URLSearchParams(location.search)
+    var theme = params.get('theme') || ''
+    var raw = params.get('tokens') || ''
+    if (raw.length > 0) {
+      try {
+        var padded = raw.replace(/-/g, '+').replace(/_/g, '/')
+        var tokens = JSON.parse(atob(padded + '='.repeat((4 - padded.length % 4) % 4)))
+        if (tokens.dark === '1') theme = 'dark'
+        if (tokens.dark === '0') theme = 'light'
+      } catch (error) { theme = '' }
+    }
+    if (theme !== 'light' && theme !== 'dark') {
+      theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+    }
+    document.documentElement.dataset.theme = theme
+  })()
+</script>
+<title>Harness Bridge · 管理面板</title>
+<style>
+/* =============================================================
+   Harness Bridge 面板 —— FlClash 设计语言
+   -------------------------------------------------------------
+   约定取自 FlClash 自身的实现（lib/ui/color.dart、lib/ui/surface.dart、
+   lib/views/dashboard/style.dart、.agents/surfaces.md）：
+
+   · 结构靠填充分层，颜色只标状态（选中 / 开启 / 失败）
+   · surface 四级：page → card → block → inset，每级只差一个明度阶
+   · 卡片圆角 32、内块 20、分段 16、表头 12、徽标 14
+   · 阴影两层：e1（卡片）/ e2（浮层），各带明暗两套
+   · 字号沿用 iOS Dynamic Type 阶，数字用 tabular + -0.02em 字距
+   ============================================================= */
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+html, body { min-height: 100%; }
+body {
+  font-family: var(--ui);
+  font-size: 15px;
+  line-height: 20px;
+  background: var(--page);
+  color: var(--text);
+}
+button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; }
+a { color: inherit; text-decoration: none; }
+svg { display: block; flex: none; }
+* { scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+::selection { background: var(--primary-soft); color: var(--on-primary-soft); }
+
+/* ---------- tokens ---------- */
+:root {
+  color-scheme: light;
+  --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+    "HarmonyOS Sans SC", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* surfaces：每级只比下面深/浅一个明度阶 */
+  --page: #ECECE7;
+  --card: #FAF9F6;
+  --block: #EEEEE9;
+  --inset: #E3E3DB;
+  --chrome: #E7E7E0;
+  --scrim: rgba(28, 30, 24, .30);
+
+  /* text */
+  --text: #171D16;
+  --muted: #5E6559;
+  --faint: #8C9187;
+  --line: rgba(23, 29, 22, .10);
+  --line2: rgba(23, 29, 22, .20);
+
+  /* 颜色只用来标状态 */
+  --primary: #4BA64A;
+  --on-primary: #FFFFFF;
+  --primary-soft: #ACF898;
+  --on-primary-soft: #1D4A16;
+  --ok: #3D8A3A;
+  --ok-soft: #ACF898;
+  --on-ok-soft: #1D4A16;
+  --warn: #A9670F;
+  --warn-soft: #F8DDC1;
+  --on-warn-soft: #6A3B05;
+  --danger: #DC3B41;
+  --on-danger: #FFFFFF;
+  --danger-soft: #FBE0E0;
+  --on-danger-soft: #8C1D20;
+  --tunnel: #3D7CBB;
+  --tunnel-soft: #DCE9F7;
+  --on-tunnel-soft: #17456F;
+
+  /* 图表：第二根线是 primary 压 45% 叠在卡片上 */
+  --spark-1: #4BA64A;
+  --spark-2: #ABD4A9;
+
+  /* shape */
+  --r-card: 32px;
+  --r-block: 20px;
+  --r-tab: 16px;
+  --r-head: 12px;
+  --r-badge: 14px;
+  --r-pill: 999px;
+
+  /* elevation */
+  --e1: 0 .5px 1px rgba(0, 0, 0, .05), 0 2px 6px rgba(0, 0, 0, .04), 0 12px 32px -6px rgba(0, 0, 0, .09);
+  --e2: 0 1px 3px rgba(0, 0, 0, .06), 0 10px 24px rgba(0, 0, 0, .08), 0 32px 64px -12px rgba(0, 0, 0, .22);
+  --float: 0 1px 3px rgba(0, 0, 0, .08), 0 12px 28px -8px rgba(0, 0, 0, .18);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #131310;
+  --card: #1D1D19;
+  --block: #26261F;
+  --inset: #30302A;
+  --chrome: #191917;
+  --scrim: rgba(0, 0, 0, .62);
+
+  --text: #E7E8E0;
+  --muted: #A3A79C;
+  --faint: #7C8074;
+  --line: rgba(231, 232, 224, .10);
+  --line2: rgba(231, 232, 224, .20);
+
+  --primary: #7BD379;
+  --on-primary: #062106;
+  --primary-soft: #24471E;
+  --on-primary-soft: #C6F5C2;
+  --ok: #7BD379;
+  --ok-soft: #24471E;
+  --on-ok-soft: #C6F5C2;
+  --warn: #E9A85C;
+  --warn-soft: #4A3316;
+  --on-warn-soft: #F8DCB8;
+  --danger: #FF6369;
+  --on-danger: #2A0405;
+  --danger-soft: #4A1C1D;
+  --on-danger-soft: #FFD5D6;
+  --tunnel: #8FB8E8;
+  --tunnel-soft: #1E3348;
+  --on-tunnel-soft: #CFE3F8;
+
+  --spark-1: #7BD379;
+  --spark-2: #476F44;
+
+  --e1: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 28px -6px rgba(0, 0, 0, .55);
+  --e2: 0 2px 6px rgba(0, 0, 0, .5), 0 32px 64px -12px rgba(0, 0, 0, .70);
+  --float: 0 2px 6px rgba(0, 0, 0, .5), 0 16px 32px -12px rgba(0, 0, 0, .7);
+}
+
+/* ---------- type scale（iOS Dynamic Type） ---------- */
+.t-display { font-size: 40px; line-height: 44px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.t-title1 { font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -.02em; }
+.t-title2 { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.02em; }
+.t-title3 { font-size: 20px; line-height: 25px; font-weight: 600; letter-spacing: -.01em; }
+.t-headline { font-size: 17px; line-height: 22px; font-weight: 600; }
+.t-body { font-size: 17px; line-height: 22px; }
+.t-sub { font-size: 15px; line-height: 20px; }
+.t-foot { font-size: 13px; line-height: 18px; }
+.t-cap1 { font-size: 12px; line-height: 16px; }
+.t-cap2 { font-size: 11px; line-height: 13px; }
+.em { font-weight: 600; }
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.faint { color: var(--faint); }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.truncate { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nowrap { white-space: nowrap; }
+
+/* ---------- shell ---------- */
+.app { display: flex; min-height: 100vh; }
+
+.rail {
+  width: 224px; flex: none; height: 100vh; position: sticky; top: 0;
+  display: flex; flex-direction: column; padding: 20px 12px 16px;
+  background: var(--chrome); border-right: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 6px 18px; }
+.mark {
+  width: 34px; height: 34px; border-radius: var(--r-badge); flex: none;
+  background: var(--primary); display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 6px 16px -8px var(--primary);
+}
+.bt { min-width: 0; }
+.bt b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.bt span { display: block; margin-top: 1px; font-size: 11px; color: var(--faint); }
+.brand .count {
+  margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: var(--r-pill);
+  background: var(--primary-soft); color: var(--on-primary-soft); font-size: 11px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums;
+}
+.nav { display: flex; flex-direction: column; gap: 2px; }
+.grp { margin: 18px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--faint); }
+.grp:first-child { margin-top: 0; }
+.navitem {
+  position: relative; height: 38px; display: flex; align-items: center; gap: 10px;
+  padding: 0 10px; border-radius: var(--r-tab); background: transparent; color: var(--muted);
+  font-size: 15px; font-weight: 500; text-align: left;
+  transition: background-color .18s, color .18s;
+}
+.navitem .ico { opacity: .7; }
+.navitem:hover { background: rgba(125, 125, 115, .10); color: var(--text); }
+.navitem.on { background: var(--card); color: var(--text); font-weight: 600; box-shadow: var(--e1); }
+.navitem.on .ico { opacity: 1; color: var(--primary); }
+.navitem.on::before {
+  content: ""; position: absolute; left: -12px; top: 50%; transform: translateY(-50%);
+  width: 3px; height: 18px; border-radius: var(--r-pill); background: var(--primary);
+}
+.navitem .meta { margin-left: auto; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.badge {
+  margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-pill);
+  background: var(--primary-soft); color: var(--on-primary-soft); font-size: 11px; font-weight: 700;
+  font-style: normal; display: inline-flex; align-items: center; justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.badge.warn { background: var(--warn-soft); color: var(--on-warn-soft); }
+.railfoot {
+  margin-top: auto; padding: 14px 8px 0; border-top: 1px solid var(--line);
+  font-size: 11px; line-height: 1.7; color: var(--faint);
+}
+.rstate { display: flex; align-items: center; gap: 7px; color: var(--muted); margin-bottom: 3px; }
+.rstate b { font-size: 12px; font-weight: 600; }
+.rstate i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+.rstate.off i { background: transparent; border: 1.2px solid var(--faint); box-shadow: none; }
+.rline { margin-top: 1px; }
+.rline.lock { display: flex; align-items: center; gap: 5px; margin-top: 5px; }
+
+.main {
+  flex: 1; min-width: 0; max-width: 1480px; padding: 26px 30px 34px;
+  display: flex; flex-direction: column;
+}
+#content { flex: 1; min-height: 0; display: flex; flex-direction: column; animation: fade .18s ease; }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+.head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
+.headl h1 { font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -.02em; }
+.headl p { margin-top: 2px; font-size: 13px; line-height: 18px; color: var(--faint); }
+.headr { margin-left: auto; display: flex; align-items: center; gap: 8px; padding-top: 4px; flex-wrap: wrap; justify-content: flex-end; }
+
+/* ---------- primitives ---------- */
+.card {
+  position: relative; background: var(--card); border-radius: var(--r-card);
+  box-shadow: var(--e1); padding: 20px 22px; min-width: 0;
+  display: flex; flex-direction: column;
+}
+.block { background: var(--block); border-radius: var(--r-block); }
+.block.inset { background: var(--inset); border-radius: var(--r-tab); }
+.cardhead { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.cardhead .glyph { color: var(--muted); }
+.cardhead b { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--muted); }
+.cardhead .right { margin-left: auto; font-size: 12px; line-height: 16px; color: var(--faint); }
+.link {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 2px;
+  font-size: 12px; line-height: 16px; color: var(--primary); font-weight: 600; cursor: pointer;
+}
+
+.pill {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px;
+  border-radius: var(--r-pill); background: var(--ok-soft); color: var(--on-ok-soft);
+  font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap;
+}
+.pill i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.pill.warn { background: var(--warn-soft); color: var(--on-warn-soft); }
+.pill.off { background: var(--block); color: var(--faint); }
+.pill.off i { background: transparent; border: 1.2px solid currentColor; }
+
+.chip {
+  height: 24px; padding: 0 10px; border-radius: var(--r-pill); background: var(--block);
+  color: var(--muted); font-size: 12px; line-height: 16px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.chip i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.chip.ok { background: var(--ok-soft); color: var(--on-ok-soft); }
+.chip.warn { background: var(--warn-soft); color: var(--on-warn-soft); }
+.chip.danger { background: var(--danger-soft); color: var(--on-danger-soft); }
+.chip.tunnel { background: var(--tunnel-soft); color: var(--on-tunnel-soft); }
+.chip.ctrl { background: var(--tunnel-soft); color: var(--on-tunnel-soft); }
+
+.btn {
+  height: 34px; padding: 0 16px; border-radius: var(--r-pill);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  background: transparent; color: var(--muted); font-size: 14px; font-weight: 600;
+  white-space: nowrap; transition: background-color .15s, color .15s, opacity .15s;
+}
+.btn:hover { background: var(--block); }
+.btn.ghost { background: var(--block); color: var(--text); }
+.btn.ghost:hover { background: var(--inset); }
+.btn.primary { background: var(--primary); color: var(--on-primary); }
+.btn.primary:hover { filter: brightness(1.04); background: var(--primary); }
+.btn.danger { color: var(--danger); }
+.btn.danger:hover { background: var(--danger-soft); }
+.btn.danger.solid { background: var(--danger); color: var(--on-danger); }
+.btn.danger.solid:hover { background: var(--danger); color: var(--on-danger); filter: brightness(1.04); }
+.btn.outline { color: var(--text); }
+.btn.sm { height: 28px; padding: 0 12px; font-size: 12px; }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn svg { opacity: .85; }
+
+.glyph-badge {
+  width: 44px; height: 44px; flex: none; border-radius: var(--r-badge);
+  display: flex; align-items: center; justify-content: center;
+  background: var(--block); color: var(--muted);
+}
+.glyph-badge.on { background: var(--primary); color: var(--on-primary); border-radius: var(--r-badge); }
+.glyph-badge.off { border-radius: 50%; }
+.glyph-badge.warn { background: var(--warn-soft); color: var(--on-warn-soft); }
+.glyph-badge.danger { background: var(--danger-soft); color: var(--on-danger-soft); }
+.glyph-badge.tunnel { background: var(--tunnel-soft); color: var(--on-tunnel-soft); }
+
+.switch {
+  width: 52px; height: 32px; border-radius: var(--r-pill); background: var(--inset);
+  position: relative; flex: none; padding: 0;
+  transition: background-color .22s cubic-bezier(.32, .72, 0, 1);
+}
+.switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 28px; height: 28px;
+  border-radius: 50%; background: var(--faint); box-shadow: 0 1px 3px rgba(0, 0, 0, .2);
+  transition: transform .22s cubic-bezier(.32, .72, 0, 1), background-color .22s;
+}
+.switch.on { background: var(--primary); }
+.switch.on::after { transform: translateX(20px); background: var(--on-primary); }
+
+.seg { display: inline-flex; gap: 4px; background: var(--block); border-radius: var(--r-tab); padding: 4px; }
+.seg button {
+  height: 30px; padding: 0 18px; border-radius: var(--r-pill); background: transparent;
+  color: var(--muted); font-size: 14px; font-weight: 600;
+  transition: background-color .18s, color .18s;
+}
+.seg button:hover { color: var(--text); }
+.seg button.on { background: var(--primary); color: var(--on-primary); }
+
+.field { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.field label { font-size: 12px; line-height: 16px; color: var(--faint); flex: none; }
+.field select, .field input[type=text], .field input[type=number], .field input[type=password] {
+  flex: 1; min-width: 0; height: 36px; border-radius: var(--r-tab); border: 1px solid var(--line);
+  background: var(--block); color: var(--text); padding: 0 12px; font: inherit; font-size: 14px;
+}
+.field select:focus, .field input:focus { outline: 2px solid var(--primary); outline-offset: -1px; border-color: transparent; }
+.field input::placeholder { color: var(--faint); }
+.field input[type=checkbox] { accent-color: var(--primary); width: 17px; height: 17px; }
+.foot-note { margin-top: 10px; font-size: 13px; line-height: 18px; color: var(--faint); }
+.foot-note b { color: var(--muted); font-weight: 600; }
+
+:where(button, input, select, a, tr[tabindex]):focus-visible {
+  outline: 2px solid var(--primary); outline-offset: 2px;
+}
+
+/* ---------- dashboard grid ---------- */
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.span2 { grid-column: span 2; }
+.span3 { grid-column: span 3; }
+.span4 { grid-column: span 4; }
+
+/* hero */
+.hero { overflow: hidden; }
+.hero::after {
+  content: ""; position: absolute; right: -80px; top: -110px; width: 300px; height: 280px;
+  background: radial-gradient(closest-side, rgba(75, 166, 74, .16), transparent 72%);
+  pointer-events: none;
+}
+.hero-top { display: flex; align-items: flex-start; gap: 16px; }
+.hero-main { min-width: 0; flex: 1; }
+.hero-state { display: flex; align-items: center; gap: 9px; }
+.hero h2 {
+  margin-top: 10px; font-size: 40px; line-height: 44px; font-weight: 700; letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums; word-break: break-all;
+}
+.hero-chips { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+.blob {
+  position: relative; width: 108px; height: 108px; flex: none; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; padding: 0;
+  transition: transform .2s cubic-bezier(.32, .72, 0, 1);
+}
+.blob:hover { transform: scale(1.04); }
+.blob:active { transform: scale(.97); }
+/* A dashed, round-capped ring over a filled disc: the dashes scallop the
+   outside edge, the fill closes the middle. The gap has to be wider than the
+   stroke, or the round caps meet and the edge comes out a plain circle. */
+.blob .ring { fill: var(--primary); stroke: var(--primary); stroke-width: 18; stroke-linecap: round; stroke-dasharray: 15 19; }
+.blob.off .ring { fill: var(--inset); stroke: var(--inset); }
+.blob .glyph { position: absolute; color: var(--on-primary); }
+.blob.off .glyph { color: var(--faint); }
+.hero-meta {
+  margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line);
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px;
+}
+.hero-meta span { display: block; font-size: 11px; line-height: 13px; color: var(--faint); }
+.hero-meta b { display: block; margin-top: 3px; font-size: 15px; line-height: 20px; font-weight: 600; }
+
+/* traffic cards */
+.speed { overflow: hidden; justify-content: flex-start; }
+.speed-head { display: flex; align-items: center; gap: 8px; height: 24px; }
+.speed-head .glyph { color: var(--muted); }
+.speed-head .glyph.on { color: var(--primary); }
+.speed-head b { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--muted); }
+.speed-head .right { margin-left: auto; font-size: 12px; line-height: 16px; color: var(--faint); }
+.speed-figure { margin-top: 10px; display: flex; align-items: baseline; gap: 6px; }
+.speed-figure b { font-size: 40px; line-height: 44px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.speed-figure span { font-size: 15px; line-height: 20px; font-weight: 600; color: var(--muted); }
+.speed-total { margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.spark { position: absolute; left: -3px; right: -3px; bottom: -3px; height: 88px; width: calc(100% + 6px); pointer-events: none; z-index: 0; }
+.spark-line { fill: none; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.spark-area { stroke: none; opacity: .14; }
+.spark-1 .spark-line { stroke: var(--spark-1); }
+.spark-1 .spark-area { fill: var(--spark-1); }
+.spark-2 .spark-line { stroke: var(--spark-2); }
+.spark-2 .spark-area { fill: var(--spark-2); }
+.speed > *:not(.spark) { position: relative; z-index: 1; }
+
+/* mode card */
+.modecard { justify-content: space-between; }
+.modecard .seg { width: 100%; }
+.modecard .seg button { flex: 1; }
+
+/* switch card */
+.togglecard { flex-direction: row; align-items: center; gap: 14px; text-align: left; }
+.togglecard .t-main { min-width: 0; flex: 1; }
+.togglecard .t-main b { display: block; font-size: 15px; line-height: 20px; font-weight: 600; }
+.togglecard .t-main span { display: block; margin-top: 1px; font-size: 12px; line-height: 16px; color: var(--faint); }
+
+/* overview bands: status beside the one thing that needs a decision */
+.band { display: grid; gap: 16px; margin-bottom: 16px; }
+.band-top { grid-template-columns: 1.35fr 1fr; align-items: stretch; }
+.band-two { grid-template-columns: 1fr 1fr; align-items: start; }
+
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.tile {
+  background: var(--card); box-shadow: var(--e1); border-radius: var(--r-block);
+  padding: 16px 18px; display: flex; flex-direction: column; gap: 3px; justify-content: center;
+}
+.tile .tl { font-size: 13px; line-height: 18px; color: var(--muted); }
+.tile .tv { font-size: 30px; line-height: 36px; font-weight: 640; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.tile .ts { font-size: 12px; line-height: 16px; color: var(--faint); }
+.tile.hot .tv { color: var(--danger); }
+
+.route-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.route-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: var(--block); border-radius: var(--r-head); }
+.route-row .rn { font-size: 14px; line-height: 20px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.route-row .re { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--faint); flex: none; }
+
+/* The action band. A quiet 1px ring, not a filled block: colour only marks
+   state, and the operator should still see this card when there is no work. */
+.todo {
+  display: flex; flex-direction: column; gap: 12px; height: 100%;
+  background: var(--card); box-shadow: var(--e1); border-radius: var(--r-card); padding: 18px 20px;
+}
+.todo.hot { box-shadow: var(--e1), 0 0 0 1.5px var(--warn), 0 0 0 7px color-mix(in srgb, var(--warn) 11%, transparent); }
+.todo-scroll { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; max-height: 320px; }
+.todo-item { background: var(--block); border-radius: var(--r-head); padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; }
+.todo-item code { font-family: var(--mono); font-size: 13px; line-height: 19px; word-break: break-all; }
+.todo-actions { display: flex; align-items: center; gap: 8px; }
+.todo-empty {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 5px; padding: 18px 12px; text-align: center; color: var(--faint); font-size: 13px; line-height: 19px;
+}
+.todo-empty b { color: var(--muted); font-size: 14px; font-weight: 600; }
+.todo-foot {
+  margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line);
+  font-size: 12px; line-height: 17px; color: var(--faint);
+}
+
+/* two switches inside one card, instead of two standalone toggle cards */
+.switchrow { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.switchrow-item {
+  display: flex; align-items: center; gap: 12px; text-align: left; width: 100%;
+  padding: 10px 12px; border-radius: var(--r-head); background: var(--block);
+}
+.switchrow-item:hover { background: var(--inset); }
+.switchrow-item .t-main { min-width: 0; flex: 1; }
+.switchrow-item .t-main b { display: block; font-size: 14px; line-height: 20px; font-weight: 600; }
+.switchrow-item .t-main span { display: block; margin-top: 1px; font-size: 12px; line-height: 16px; color: var(--faint); }
+
+/* address card */
+.addr { font-size: 34px; line-height: 40px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; word-break: break-all; }
+.addrlist { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.addrrow { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: var(--r-tab); background: var(--block); font-size: 13px; }
+.addrrow b { font-family: var(--mono); font-size: 12px; font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.addrrow .right { margin-left: auto; font-size: 12px; color: var(--faint); flex: none; }
+.addrrow .copy { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--primary); cursor: pointer; flex: none; }
+/* The exposure card stacks two rows of the same kind; give them one gap
+   rhythm instead of the list's own margin. */
+.exposure .addrrow + .addrrow { margin-top: 8px; }
+
+/* public entry card */
+.pubrow { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--r-tab); background: var(--block); }
+/* The pair of frame-rate cards on the diagnostics page. Same language as the
+   old overview cards, sized for a side column instead of the first screen. */
+.speed-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.speed-mini { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.sm-head { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.sm-fig { display: flex; align-items: baseline; gap: 5px; }
+.sm-fig b { font-size: 24px; line-height: 30px; font-weight: 640; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.sm-fig span { font-size: 12px; color: var(--faint); }
+.sm-sub { font-size: 11px; line-height: 15px; color: var(--faint); }
+
+/* A definition list, not a key/value row. The `.row` treatment (label left,
+   value right on an inset fill) made these read as disabled form fields,
+   because in this app a filled row always carries a value you can change. */
+.facts { display: flex; flex-direction: column; gap: 10px; }
+.fact { display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 19px; }
+.fact b { font-weight: 600; }
+.fact span { color: var(--muted); }
+.fact span.mono { font-size: 12px; line-height: 18px; word-break: break-word; }
+.fact-row { flex-direction: row; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fact-row > span:first-of-type { flex: 1; min-width: 160px; }
+.fact-row .actions-inline { margin-left: auto; display: flex; gap: 6px; flex: none; }
+
+/* metric cards (monitor page). One column of four, so they use the same band
+   grid as the overview instead of a second layout dialect. */
+.metric { display: flex; flex-direction: column; gap: 10px; }
+.metric .cardhead { margin-bottom: 0; }
+.metric-row { display: flex; align-items: baseline; gap: 8px; }
+.metric-row .mv { font-size: 28px; line-height: 34px; font-weight: 640; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.metric-row .mu { font-size: 12px; color: var(--muted); }
+.meter { height: 6px; border-radius: var(--r-pill); background: var(--inset); overflow: hidden; }
+.meter > i { display: block; height: 100%; border-radius: var(--r-pill); background: var(--primary); transition: width .3s ease; }
+.meter > i.warn { background: var(--warn); }
+.meter > i.danger { background: var(--danger); }
+.chart { width: 100%; height: 76px; display: block; }
+.chart-empty { height: 76px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--faint); }
+.adv {
+  display: flex; gap: 10px; align-items: flex-start; padding: 11px 13px; margin-top: 12px;
+  border-radius: var(--r-head); background: var(--warn-soft); color: var(--on-warn-soft); font-size: 13px;
+}
+.tiles + .card { margin-top: 0; }
+.pubrow .glyph-badge { width: 34px; height: 34px; border-radius: var(--r-head); }
+.pubrow b { font-size: 14px; font-weight: 600; }
+.pubrow span { display: block; margin-top: 1px; font-size: 12px; color: var(--faint); }
+.warnblock {
+  display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; padding: 12px 14px;
+  border-radius: var(--r-tab); background: var(--warn-soft); color: var(--on-warn-soft);
+  font-size: 12px; line-height: 17px;
+}
+.warnblock b { color: inherit; font-weight: 600; }
+
+/* service grid */
+.svcgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.svccell { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r-tab); background: var(--block); min-width: 0; }
+.svccell .glyph-badge { width: 34px; height: 34px; border-radius: var(--r-head); }
+.svccell .t-main { min-width: 0; flex: 1; }
+.svccell .t-main b { display: block; font-size: 13px; line-height: 18px; font-weight: 600; }
+.svccell .t-main span { display: block; font-size: 11px; line-height: 13px; color: var(--faint); }
+.svccell .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
+.svccell .dot.miss { background: transparent; border: 1.2px solid var(--faint); }
+
+/* list rows */
+.rowlist { display: flex; flex-direction: column; }
+.row {
+  display: flex; align-items: center; gap: 10px; padding: 11px 14px;
+  background: var(--block); font-size: 14px;
+}
+.row:first-child { border-radius: var(--r-tab) var(--r-tab) 0 0; }
+.row:last-child { border-radius: 0 0 var(--r-tab) var(--r-tab); }
+.row:only-child { border-radius: var(--r-tab); }
+.row + .row { box-shadow: 0 -1px 0 var(--line); }
+.row .nm { font-size: 14px; font-weight: 600; }
+.row .ds { font-size: 12px; line-height: 17px; color: var(--faint); }
+.row .right { margin-left: auto; color: var(--muted); font-size: 12px; text-align: right; flex: none; }
+.row .copy { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--primary); cursor: pointer; flex: none; }
+.row .actions-inline { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
+.row .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; margin-right: 6px; }
+.row .dot.ok { background: var(--ok); }
+.row .dot.err { background: var(--danger); }
+
+/* device row */
+.devrow { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--block); }
+.devrow:first-child { border-radius: var(--r-tab) var(--r-tab) 0 0; }
+.devrow:last-child { border-radius: 0 0 var(--r-tab) var(--r-tab); }
+.devrow:only-child { border-radius: var(--r-tab); }
+.devrow + .devrow { box-shadow: 0 -1px 0 var(--line); }
+.devrow .avatar { width: 36px; height: 36px; border-radius: var(--r-badge); background: var(--card); color: var(--muted); display: flex; align-items: center; justify-content: center; flex: none; }
+.devmain { min-width: 0; flex: 1; }
+.devmain b { display: block; font-size: 14px; font-weight: 600; }
+.devmain span { display: block; margin-top: 1px; font-size: 12px; color: var(--faint); }
+
+/* approval card */
+.approval {
+  margin-top: 12px; display: flex; align-items: center; gap: 14px; padding: 14px 16px;
+  border-radius: var(--r-card); background: var(--warn-soft); color: var(--on-warn-soft);
+}
+.approval .apmain { min-width: 0; flex: 1; }
+.approval .apt { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.approval .apt b { font-size: 14px; font-weight: 600; color: inherit; }
+.approval .apt span { font-size: 12px; color: inherit; opacity: .8; }
+.approval code { display: block; margin-top: 4px; font-family: var(--mono); font-size: 13px; color: var(--text); word-break: break-all; white-space: pre-wrap; }
+.approval .apd { margin-top: 4px; font-size: 12px; color: inherit; opacity: .8; }
+.approval .apd b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.approval .apacts { display: flex; gap: 8px; flex: none; }
+.approval .btn.ghost { background: rgba(255, 255, 255, .55); }
+:root[data-theme="dark"] .approval .btn.ghost { background: rgba(255, 255, 255, .08); }
+
+/* ---------- tables ----------
+   Fill marks interaction, not decoration: the body is quiet, hairlines carry
+   the rhythm, and only the hovered row earns the block fill (FlClash rule). */
+.tablewrap { overflow-x: auto; }
+table.grid-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+table.grid-table thead th {
+  background: var(--block); font-size: 12px; line-height: 16px; font-weight: 600; color: var(--muted);
+  text-align: left; padding: 9px 14px; white-space: nowrap;
+}
+table.grid-table thead th:first-child { border-radius: var(--r-head) 0 0 var(--r-head); }
+table.grid-table thead th:last-child { border-radius: 0 var(--r-head) var(--r-head) 0; }
+table.grid-table td {
+  font-size: 13px; line-height: 18px; padding: 12px; vertical-align: middle;
+  background: transparent; border-top: 1px solid var(--line);
+}
+table.grid-table tbody tr:last-child td { box-shadow: inset 0 -1px 0 var(--line); }
+table.grid-table tbody tr:hover td { background: var(--block); }
+table.grid-table tbody tr:hover td:first-child { border-radius: var(--r-head) 0 0 var(--r-head); }
+table.grid-table tbody tr:hover td:last-child { border-radius: 0 var(--r-head) var(--r-head) 0; }
+/* The audit table has to fit a half-width card, so its columns are fixed and
+   the long target truncates instead of pushing the result column off. */
+table.audit-table { table-layout: fixed; }
+table.audit-table th:nth-child(1) { width: 64px; }
+table.audit-table th:nth-child(2) { width: 108px; }
+table.audit-table th:nth-child(3) { width: 116px; }
+table.audit-table th:nth-child(5) { width: 86px; }
+table.audit-table td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.grid-table .mono { font-size: 12px; }
+tr.hidden { display: none; }
+td .sub { margin-top: 2px; font-size: 11px; line-height: 13px; color: var(--faint); }
+.state { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.state i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
+.state.off i { background: transparent; border: 1.2px solid var(--faint); }
+
+/* ---------- pairing / scopes ---------- */
+.pair-grid { display: grid; grid-template-columns: 360px 1fr; gap: 16px; }
+.qr-card { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.qr-card img {
+  display: block; margin: 0 auto; max-width: 100%; height: auto;
+  border-radius: var(--r-tab); background: #fff; image-rendering: pixelated;
+}
+.qr-card .code {
+  margin-top: 12px; width: 100%; font-family: var(--mono); font-size: 11px; line-height: 16px;
+  color: var(--muted); word-break: break-all; text-align: left; background: var(--block);
+  padding: 10px 12px; border-radius: var(--r-tab); max-height: 54px; overflow: hidden;
+}
+.qr-card .ttl { margin-top: 10px; font-size: 12px; color: var(--muted); }
+.qr-card .ttl b { color: var(--primary); font-variant-numeric: tabular-nums; }
+.qr-card .ttl.warn b { color: var(--on-warn-soft); }
+.qr-card.expired img { opacity: .45; }
+/* Idle state of the pairing card: a dashed QR ghost instead of a lone
+   caption, so the tall left column keeps a visual anchor before generating. */
+.qr-slot {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+  padding: 34px 16px 30px; margin: 2px 0 14px; color: var(--faint);
+  border: 1.5px dashed var(--line2); border-radius: var(--r-block);
+  font-size: 13px; line-height: 18px;
+}
+.deny-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.scope-list { display: flex; flex-direction: column; gap: 8px; }
+.scope-row.locked { opacity: .72; }
+/* Pairing: the base grants are not a decision, so they read as a strip of
+   chips rather than four more rows to scan past. */
+.always-on {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 11px 13px; margin-bottom: 12px;
+  border-radius: var(--r-head); background: var(--block);
+}
+.always-on > .ds { font-size: 12px; color: var(--faint); flex: none; }
+.always-on .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.scope-row {
+  display: flex; align-items: center; gap: 12px; padding: 11px 14px;
+  border-radius: var(--r-tab); background: var(--block);
+}
+.scope-row .nm { width: 108px; flex: none; font-size: 14px; font-weight: 600; }
+.scope-row .ds { flex: 1; min-width: 0; font-size: 12px; line-height: 17px; color: var(--faint); }
+.scope-row .risk { flex: none; }
+.risk.read { background: var(--ok-soft); color: var(--on-ok-soft); }
+.risk.write { background: var(--warn-soft); color: var(--on-warn-soft); }
+.risk.exec { background: var(--danger-soft); color: var(--on-danger-soft); }
+.risk.ctrl { background: var(--tunnel-soft); color: var(--on-tunnel-soft); }
+
+/* ---------- service / misc blocks ---------- */
+.service-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.service { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: var(--r-head); background: var(--block); font-size: 12px; color: var(--muted); }
+.service i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
+.service.miss { opacity: .55; }
+.service.miss i { background: transparent; border: 1.2px solid var(--faint); }
+
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.filters select, .filters input {
+  height: 32px; border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--block);
+  color: var(--text); font: inherit; font-size: 13px; padding: 0 14px;
+}
+.filters input { flex: 1; min-width: 130px; }
+.filters input::placeholder { color: var(--faint); }
+
+/* 一屏布局：两栏页（配对/能力/安全/网络/诊断/概览）的列填满视口剩余高度，
+   列内各自滚动，页面本身不出滚动条；1080 及以下退化为普通堆叠整页滚动。
+   短列的最后一张卡仍吃掉剩余高度、foot-note 钉底；卡片不许被压缩
+   （shrink 会把内容挤得溢出卡外、被下一张卡盖住）。 */
+.two-col > div { display: flex; flex-direction: column; }
+.two-col > div > .card { flex-shrink: 0; }
+.two-col > div > .card:last-child { flex: 1 0 auto; }
+.two-col .card > .foot-note:last-child,
+.pair-grid .card > .foot-note:last-child { margin-top: auto; padding-top: 10px; }
+@media (min-width: 1081px) {
+  .two-col, .pair-grid { max-height: calc(100vh - 120px); }
+  .two-col > div, .two-col > .card, .pair-grid > .card { overflow-y: auto; min-height: 0; }
+}
+.row > .ds { flex: none; }
+/* 长值（如 settingsWritable 键列表）收缩换行，别顶破卡片；只影响两栏页的行。 */
+.two-col .row .right { flex: 0 1 auto; min-width: 0; }
+/* 行首的长路径等值自身换行，别把右侧 meta 挤成一字一列的竖排。 */
+.rowlist .row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+/* 标签在上、长值左对齐铺在下的堆叠行（右对齐的锯齿换行块没法读）。 */
+.row.stack { flex-direction: column; align-items: flex-start; gap: 6px; }
+.row.stack .stack-value { font-size: 12px; line-height: 18px; color: var(--muted); word-break: break-word; text-align: left; }
+/* 表头吸顶：滚动容器是列或 .scroll-y，长表滚动时列名一直在。 */
+table.grid-table thead th { position: sticky; top: 0; z-index: 1; }
+/* 单列页的长表限高内滚（用量会话表 / 监控进程表），页面保持一屏。 */
+.scroll-y { max-height: 320px; overflow-y: auto; }
+/* ≤1240 右栏窄：审计表固定列宽收窄，保住「目标」列。 */
+@media (max-width: 1240px) {
+  table.audit-table th:nth-child(1) { width: 64px; }
+  table.audit-table th:nth-child(2) { width: 88px; }
+  table.audit-table th:nth-child(3) { width: 84px; }
+  table.audit-table th:nth-child(5) { width: 60px; }
+}
+/* 概览双列里的磁贴 2×2。 */
+.ov .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 16px; }
+/* 监控双列里的指标磁贴 2×2。 */
+.mon .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.log {
+  margin-top: 10px; background: var(--block); border-radius: var(--r-tab); padding: 12px 14px;
+  font-family: var(--mono); font-size: 11px; line-height: 18px; color: var(--muted);
+  white-space: pre-wrap; max-height: 260px; overflow: auto;
+}
+.log .line.hidden { display: none; }
+.log .w { color: var(--warn); }
+.log .e { color: var(--danger); }
+
+.two-col { display: grid; grid-template-columns: 1fr 1.04fr; gap: 16px; }
+
+/* ---------- modal / toast / notice ---------- */
+.modal-backdrop {
+  position: fixed; inset: 0; background: var(--scrim);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 8;
+}
+.modal-card {
+  width: min(540px, 100%); max-height: 86vh; overflow: auto; background: var(--card);
+  border-radius: calc(var(--r-card) + 4px); padding: 26px 28px; box-shadow: var(--e2);
+}
+.modal-card h3 { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.02em; margin-bottom: 4px; }
+.modal-card .sub { font-size: 13px; line-height: 18px; color: var(--muted); }
+.modal-card .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.modal-card .scope-list { margin-top: 14px; }
+
+#toast {
+  position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
+  background: var(--card); color: var(--text); padding: 11px 18px; border-radius: var(--r-pill);
+  font-size: 13px; font-weight: 600; opacity: 0; pointer-events: none;
+  transition: opacity .2s, transform .2s; z-index: 9; box-shadow: var(--float); white-space: nowrap;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(-4px); }
+
+#notice:empty { display: none; }
+#notice {
+  margin-bottom: 14px; display: flex; align-items: center; gap: 10px; padding: 12px 16px;
+  border-radius: var(--r-tab); background: var(--warn-soft); color: var(--on-warn-soft);
+  font-size: 13px; line-height: 18px;
+}
+#notice .btn { margin-left: auto; color: inherit; }
+
+.error-page { padding: 64px 0; text-align: center; }
+.error-page b { display: block; font-size: 22px; line-height: 28px; font-weight: 700; margin-bottom: 6px; }
+.error-page span { display: block; color: var(--muted); font-size: 14px; margin-bottom: 16px; }
+.empty { padding: 22px 0; color: var(--faint); font-size: 13px; text-align: center; }
+.probe-result { margin-top: 10px; }
+
+@media (max-width: 1240px) {
+  /* 中屏密度：字号和内边距降一档，避免"什么都显得很大"。 */
+  .main { padding: 20px 22px 28px; }
+  .card { padding: 16px 18px; }
+  .tile { padding: 14px 16px; }
+  .hero h2 { font-size: 30px; line-height: 36px; }
+  .addr { font-size: 26px; line-height: 32px; }
+  .tile .tv { font-size: 24px; line-height: 30px; }
+  .speed-figure b { font-size: 30px; line-height: 36px; }
+  .metric-row .mv { font-size: 24px; line-height: 30px; }
+  .hero-meta { margin-top: 14px; padding-top: 12px; }
+}
+/* 概览的双栏排布撑到 1080 才塌：面板内嵌在 dsh 里通常只有 ~1200 CSS px，
+   过早塌成通栏会让每张卡都显得很大。 */
+@media (max-width: 1080px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .span2, .span3, .span4 { grid-column: span 2; }
+  .band-top { grid-template-columns: minmax(0, 1fr); }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 980px) {
+  .app { display: block; }
+  .rail {
+    width: auto; height: auto; position: static; border-right: 0; border-bottom: 1px solid var(--line);
+    flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px;
+  }
+  .brand { padding: 0; flex: 1; min-width: 180px; }
+  .nav { flex-direction: row; overflow-x: auto; width: 100%; margin-top: 0; gap: 4px; }
+  .grp { display: none; }
+  .navitem { flex: none; }
+  .navitem.on::before { display: none; }
+  .railfoot { display: block; width: 100%; margin: 0; padding: 0; border: 0; }
+  .railfoot #railStatus { display: none; }
+  .main { padding: 18px 16px 32px; }
+  .head { flex-wrap: wrap; }
+  .headr { margin-left: 0; width: 100%; justify-content: flex-end; }
+}
+@media (max-width: 720px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .span2, .span3, .span4 { grid-column: span 1; }
+  .two-col, .pair-grid { grid-template-columns: minmax(0, 1fr); }
+  .band-two, .tiles, .ov .tiles { grid-template-columns: minmax(0, 1fr); }
+  .hero-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .svcgrid, .service-grid { grid-template-columns: minmax(0, 1fr); }
+  .todo-scroll { max-height: none; }
+  .approval { flex-wrap: wrap; }
+  .approval .apacts { margin-left: 0; }
+  .headl h1 { font-size: 22px; }
+  .hero h2 { font-size: 30px; line-height: 34px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="mark" viewBox="0 0 32 32">
+    <path d="M8 23V13.5M24 23V13.5M8 17.2C11.2 12.2 20.8 12.2 24 17.2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="16" cy="17.2" r="2.4" fill="#fff"/>
+  </symbol>
+  <symbol id="i-overview" viewBox="0 0 16 16"><rect x="1.5" y="1.5" width="5.2" height="5.2" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="9.3" y="1.5" width="5.2" height="5.2" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="1.5" y="9.3" width="5.2" height="5.2" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="9.3" y="9.3" width="5.2" height="5.2" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+  <symbol id="i-pair" viewBox="0 0 16 16"><rect x="1.6" y="1.6" width="5" height="5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="9.4" y="1.6" width="5" height="5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="1.6" y="9.4" width="5" height="5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M9.6 9.6h2.2v2.2h2.2v2.2" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+  <symbol id="i-device" viewBox="0 0 16 16"><rect x="1.6" y="2.4" width="12.8" height="8.6" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.4 13.8h5.2M8 11v2.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
+  <symbol id="i-cap" viewBox="0 0 16 16"><path d="M2 5.2h12M2 10.8h12M5.2 2v12M10.8 2v12" stroke="currentColor" stroke-width="1.2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 16 16"><path d="M8 1.8l5.2 2v4.4c0 3.2-2.2 5.2-5.2 6-3-.8-5.2-2.8-5.2-6V3.8z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+  <symbol id="i-net" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.8 8h12.4M8 1.8c2 1.8 2 10.4 0 12.4M8 1.8c-2 1.8-2 10.4 0 12.4" fill="none" stroke="currentColor" stroke-width="1.1"/></symbol>
+  <symbol id="i-diag" viewBox="0 0 16 16"><path d="M1.6 8.4h3l1.6-4.2 2.2 8 1.7-5 1.2 2.2h2.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M13 2.4v3h-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.4" y="5.4" width="7.2" height="7.2" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.6 5.4V3.8A1.4 1.4 0 0 0 9.2 2.4H3.8A1.4 1.4 0 0 0 2.4 3.8v5.4a1.4 1.4 0 0 0 1.4 1.4h1.6" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 16 16"><rect x="4.4" y="1.6" width="7.2" height="12.8" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.9 12.2h2.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-tablet" viewBox="0 0 16 16"><rect x="2.6" y="1.8" width="10.8" height="12.4" rx="2.1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M7 12.2h2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3.4" y="7" width="9.2" height="6.6" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.6 7V5.3a2.4 2.4 0 0 1 4.8 0V7" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 16 16"><path d="M6.2 3.6 10.6 8l-4.4 4.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 16 16"><path d="M8 2.4 14.2 13H1.8z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 6.2v3.2M8 11.4v.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-up" viewBox="0 0 16 16"><path d="M8 12.6V3.4M4.2 7.2 8 3.4l3.8 3.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-down" viewBox="0 0 16 16"><path d="M8 3.4v9.2M11.8 8.8 8 12.6l-3.8-3.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-speed" viewBox="0 0 16 16"><path d="M2.4 11.4a5.9 5.9 0 1 1 11.2 0" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M8 11.2 10.6 7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-split" viewBox="0 0 16 16"><path d="M2.4 4.6h11.2M2.4 8h11.2M2.4 11.4h11.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="6.2" cy="4.6" r="1.5" fill="currentColor"/><circle cx="10.4" cy="8" r="1.5" fill="currentColor"/><circle cx="5" cy="11.4" r="1.5" fill="currentColor"/></symbol>
+  <symbol id="i-term" viewBox="0 0 16 16"><path d="M3.4 4.4 6 7.2l-2.6 2.8M7.6 10.4h5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-console" viewBox="0 0 16 16"><rect x="1.8" y="3.2" width="12.4" height="9.6" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M4.6 7.4 6.2 8.8l-1.6 1.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 16 16"><path d="M8 1.8l1.6 4.6 4.6 1.6-4.6 1.6L8 14.2l-1.6-4.6L1.8 8l4.6-1.6z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+  <symbol id="i-verified" viewBox="0 0 16 16"><path d="M8 1.9l5 1.9v4.4c0 3.1-2.1 5.1-5 5.9-2.9-.8-5-2.8-5-5.9V3.8z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M5.8 8.2 7.3 9.7l3-3.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 16 16"><path d="M8 2.2 14.2 6 8 9.8 1.8 6z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M2.4 9.6 8 13.2l5.6-3.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-conn" viewBox="0 0 16 16"><circle cx="4" cy="4" r="1.9" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="12" cy="4" r="1.9" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="4" cy="12" r="1.9" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="12" cy="12" r="1.9" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.6 5.6 10.4 10.4M10.4 5.6 5.6 10.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-vpn" viewBox="0 0 16 16"><rect x="3.4" y="7" width="9.2" height="6.6" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.6 7V5.3a2.4 2.4 0 0 1 4.8 0V7" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+  <symbol id="i-play" viewBox="0 0 16 16"><path d="M5.4 3.6 12 8l-6.6 4.4z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 16 16"><rect x="4.6" y="3.4" width="2.5" height="9.2" rx="1.2" fill="currentColor"/><rect x="8.9" y="3.4" width="2.5" height="9.2" rx="1.2" fill="currentColor"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 16 16"><path d="M8.8 1.8 3.6 9h3.6l-.6 5.2L12.4 7H8.8z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+</svg>
+
+<div class="app">
+  <aside class="rail">
+    <div class="brand">
+      <div class="mark"><svg width="22" height="22" viewBox="0 0 32 32"><use href="#mark"/></svg></div>
+      <div class="bt"><b>Harness Bridge</b><span id="brandSub">本地自研 · v0.13.1</span></div>
+      <span class="count" id="brandCount">0</span>
+    </div>
+    <nav class="nav" id="nav"></nav>
+    <div class="railfoot">
+      <div id="railStatus">正在读取…</div>
+    </div>
+  </aside>
+  <main class="main">
+    <div id="head"></div>
+    <div id="notice" role="status"></div>
+    <div id="content"></div>
+  </main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="modal"></div>
+
+<script>
+const $ = (id) => document.getElementById(id)
+
+/* The host only contributes its light/dark flag; the palette is the panel's own. */
+function bootTheme() {
+  const root = document.documentElement
+  if (root.dataset.theme === 'light' || root.dataset.theme === 'dark') return
+  const params = new URLSearchParams(location.search)
+  let theme = params.get('theme') || ''
+  const raw = params.get('tokens') || ''
+  if (raw.length > 0) {
+    try {
+      const padded = raw.replace(/-/g, '+').replace(/_/g, '/')
+      const tokens = JSON.parse(atob(padded + '='.repeat((4 - padded.length % 4) % 4)))
+      if (tokens.dark === '1') theme = 'dark'
+      if (tokens.dark === '0') theme = 'light'
+    } catch {
+      // A malformed payload falls back to the preference below.
+    }
+  }
+  if (theme !== 'light' && theme !== 'dark') {
+    theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+  }
+  root.dataset.theme = theme
+}
+bootTheme()
+
+const state = {
+  active: 'overview',
+  status: null,
+  caps: null,
+  devices: [],
+  audit: [],
+  auditActions: [],
+  auditFilters: { action: '', result: '', q: '', range: '7d' },
+  rules: [],
+  workspaces: [],
+  deviceEdit: null,
+  deviceQuery: '',
+  logFilters: { level: '', q: '' },
+  diag: null,
+  network: null,
+  monitor: null,
+  monitorRange: '1m',
+  monitorBusy: false,
+  usage: null,
+  usageSince: 0,
+  pairing: null,
+  confirmDanger: null,
+  overviewSignature: '',
+  devicesSignature: '',
+  navSignature: '',
+  offline: false,
+  lastError: '',
+  /* Frame-rate history: the counters are per-poll deltas, so the panel derives
+     a rate and keeps a short window for the diagnostics chart. */
+  rates: { in: [], out: [] },
+  rateSample: null
+}
+let pollTimer = null
+let tickTimer = null
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]))
+}
+function when(ms) {
+  if (!ms) return '—'
+  const date = new Date(ms)
+  return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+}
+function ago(ms) {
+  if (!ms) return '—'
+  const diff = Date.now() - ms
+  if (diff < 60000) return '刚刚'
+  if (diff < 3600000) return `${Math.floor(diff / 60000)} 分钟前`
+  if (diff < 86400000) return `${Math.floor(diff / 3600000)} 小时前`
+  return new Date(ms).toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })
+}
+function duration(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  if (h > 0) return `${h} 小时 ${m} 分`
+  return `${m} 分 ${total % 60} 秒`
+}
+/** Compact uptime for the metric strip: `3:12`. */
+function clock(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  return `${h}:${String(m).padStart(2, '0')}`
+}
+/** `155.117.85.36` — the gateway host without scheme, port or path. A 手填
+    wss:// entry carries a scheme and path, and must not reach the 40px hero. */
+function hostOnly(address) {
+  const raw = String(address || '')
+  try { return new URL(raw).hostname } catch { }
+  return raw.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').split('/')[0].replace(/:\d+$/, '')
+}
+
+/** `192.168.5.3:3085` — dial target with scheme and path stripped, port kept;
+    the exposure card shows this, 复制 still copies the raw address. */
+function dialLabel(address) {
+  return String(address || '').replace(/^[a-z][a-z0-9+.-]*:\/\//, '').split('/')[0]
+}
+
+/** `lan` | `tunnel` | `local` — the vocabulary the user reads, not ws/wss. */
+function routeLabel(route) {
+  if (route === 'lan') return '局域网'
+  if (route === 'tunnel') return '公网'
+  if (route === 'local') return '本机'
+  return '未知'
+}
+
+function routeChipClass(route) {
+  if (route === 'lan') return 'ok'
+  if (route === 'tunnel') return 'tunnel'
+  if (route === 'local') return ''
+  return ''
+}
+
+/**
+ * A paired device that last connected through the tunnel, whose endpoint is no
+ * longer among the ones this bridge currently offers: almost always a rotated
+ * quick-tunnel hostname, and therefore a re-pair.
+ */
+function staleEndpoint(device, network) {
+  const last = typeof device.lastEndpoint === 'string' ? device.lastEndpoint : ''
+  if (last.length === 0 || device.lastRoute !== 'tunnel') return false
+  const current = [network?.effectivePublicUrl, ...(network?.addresses || [])].filter(Boolean)
+  return !current.includes(last)
+}
+function toast(message) {
+  const el = $('toast')
+  el.textContent = message
+  el.classList.add('show')
+  clearTimeout(el.__timer)
+  el.__timer = setTimeout(() => el.classList.remove('show'), 2200)
+}
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    headers: { 'content-type': 'application/json' },
+    ...options
+  })
+  const value = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(value.error || `${response.status} ${response.statusText}`)
+  return value
+}
+
+function showNotice(message) {
+  $('notice').innerHTML = `${esc(message)}<button class="btn sm" data-action="refresh">重试</button>`
+  bindActions($('notice'))
+}
+
+function clearNotice() {
+  $('notice').innerHTML = ''
+}
+
+function renderError(message) {
+  state.offline = true
+  state.lastError = message
+  $('head').innerHTML = ''
+  $('content').innerHTML = `<div class="error-page">
+    <b>无法读取插件状态</b>
+    <span>${esc(message)}</span>
+    <button class="btn primary" data-action="refresh">重试</button>
+  </div>`
+  bindActions($('content'))
+}
+
+function sinceFor(range) {
+  const now = Date.now()
+  if (range === 'today') {
+    const start = new Date()
+    start.setHours(0, 0, 0, 0)
+    return start.getTime()
+  }
+  if (range === '7d') return now - 7 * 24 * 3600 * 1000
+  if (range === '30d') return now - 30 * 24 * 3600 * 1000
+  return 0
+}
+
+function auditQuery(includeLimit = true) {
+  const filters = state.auditFilters
+  const query = new URLSearchParams()
+  if (includeLimit) query.set('limit', '80')
+  if (filters.action) query.set('action', filters.action)
+  if (filters.result) query.set('result', filters.result)
+  if (filters.q) query.set('q', filters.q)
+  const since = sinceFor(filters.range)
+  if (since > 0) query.set('since', String(since))
+  return query
+}
+
+function openDangerConfirm({ title, body, keyword, action, confirmLabel }) {
+  state.confirmDanger = { keyword, action }
+  $('modal').innerHTML = `<div class="modal-backdrop" data-action="close-modal">
+    <div class="modal-card" data-stop="1">
+      <h3>${esc(title)}</h3>
+      <div class="sub">${esc(body)}</div>
+      <div class="field"><label>输入 ${esc(keyword)}</label><input id="confirmKeyword" type="text" autocomplete="off" spellcheck="false"></div>
+      <div class="actions">
+        <button class="btn ghost" data-action="close-modal">取消</button>
+        <button class="btn danger solid" data-action="run-danger" disabled>${esc(confirmLabel)}</button>
+      </div>
+    </div>
+  </div>`
+  bindActions($('modal'))
+  const input = document.getElementById('confirmKeyword')
+  if (!input) return
+  input.addEventListener('input', () => {
+    const button = $('modal').querySelector('[data-action="run-danger"]')
+    if (button) button.disabled = input.value.trim() !== keyword
+  })
+  input.focus()
+}
+
+function logMatches(entry) {
+  const level = state.logFilters.level
+  const needle = state.logFilters.q.trim().toLowerCase()
+  if (level.length > 0 && entry.level !== level) return false
+  if (needle.length === 0) return true
+  const data = entry.data === undefined ? '' : JSON.stringify(entry.data)
+  return `${entry.message ?? ''}\n${data}`.toLowerCase().includes(needle)
+}
+
+const NAV = [
+  ['grp', '连接'],
+  ['overview', '概览', 'i-overview'],
+  ['pairing', '配对', 'i-pair'],
+  ['devices', '设备', 'i-device'],
+  ['grp', '安全'],
+  ['capabilities', '能力', 'i-cap'],
+  ['security', '安全与审计', 'i-shield'],
+  ['grp', '系统'],
+  ['monitor', '监控', 'i-speed'],
+  ['usage', '用量', 'i-conn'],
+  ['network', '网络', 'i-net'],
+  ['diagnostics', '诊断', 'i-diag']
+]
+
+const SUBTITLES = {
+  overview: '手机连接、待批动作与安全状态',
+  pairing: '生成一次性配对码，并限定手机能做什么',
+  devices: '已配对设备、权限和最后在线时间',
+  capabilities: '新配对设备的默认授予，以及宿主可用服务',
+  security: '审计记录、自动批准规则与危险操作',
+  monitor: '这台电脑的实时资源占用，2 秒采样、空闲自动停',
+  usage: '按会话聚合的 token 用量，只在本机统计',
+  network: '监听地址、公网隧道与连通性',
+  diagnostics: '版本、宿主服务与脱敏日志'
+}
+
+/* ---------- host services ---------- */
+const SERVICE_LABELS = {
+  fs: '文件系统',
+  shell: '命令执行',
+  terminalController: '终端',
+  pluginManager: '插件管理',
+  pluginInventory: '插件清单',
+  settings: '设置',
+  llm: '模型服务',
+  agentDefaultModel: '默认模型',
+  notify: '通知',
+  workspace: '工作区',
+  hitl: '人机确认'
+}
+function serviceLabel(name) {
+  return SERVICE_LABELS[name] || name
+}
+function serviceGlyph(name) {
+  if (name === 'fs') return 'i-device'
+  if (name === 'shell') return 'i-bolt'
+  if (name === 'terminalController') return 'i-console'
+  if (name === 'pluginManager' || name === 'pluginInventory') return 'i-layers'
+  if (name === 'settings') return 'i-cap'
+  if (name === 'llm' || name === 'agentDefaultModel') return 'i-spark'
+  if (name === 'hitl') return 'i-shield'
+  return 'i-verified'
+}
+
+/**
+ * The rail is repainted only when its own content changes. It used to be
+ * rebuilt from scratch on every 4-second poll, which meant the button under
+ * the pointer was destroyed between mousedown and mouseup, keyboard focus was
+ * dropped every few seconds, and a click could simply miss.
+ */
+function navSignature() {
+  const s = state.status
+  return JSON.stringify([
+    state.active,
+    s?.devices?.length ?? 0,
+    (s?.approvals?.length ?? 0) > 0 ? (s?.approvals?.length ?? 0) : 0
+  ])
+}
+
+function renderNav() {
+  const devices = state.status?.devices?.length ?? 0
+  const approvals = state.status?.approvals?.length || 0
+  const signature = navSignature()
+  if (signature === state.navSignature && $('nav').childElementCount > 0) return
+  state.navSignature = signature
+  $('nav').innerHTML = NAV.map(([id, label, icon]) => {
+    if (id === 'grp') return `<div class="grp">${label}</div>`
+    const extra = id === 'devices'
+      ? String(devices)
+      : id === 'overview' && approvals > 0
+        ? String(approvals)
+        : ''
+    return `<button type="button" class="navitem ${state.active === id ? 'on' : ''}" data-tab="${id}">
+      <svg class="ico" width="17" height="17" viewBox="0 0 16 16"><use href="#${icon}"/></svg><span>${label}</span>${extra ? `<em class="badge">${esc(extra)}</em>` : ''}
+    </button>`
+  }).join('')
+  $('nav').querySelectorAll('[data-tab]').forEach((button) => {
+    button.addEventListener('click', () => setTab(button.dataset.tab))
+  })
+}
+
+/**
+ * The temporary-mode countdown used to be baked into `head.innerHTML`, so it
+ * froze at whatever the last repaint said — in exactly the quiet case that
+ * matters, nobody connects, nothing changes, and the clock stood still. It now
+ * carries the deadline and `tickClocks()` counts it down every second.
+ */
+function statusPill() {
+  if (!state.status) return '<span class="pill off"><i></i>读取中</span>'
+  const mode = state.status.mode
+  if (mode === 'persistent') return '<span class="pill"><i></i>运行中</span>'
+  if (mode === 'temporary') {
+    const remaining = Math.max(0, state.status.temporaryRemainingMs || 0)
+    const deadline = Date.now() + remaining
+    return `<span class="pill warn" id="modePill" data-deadline="${deadline}"><i></i>临时 · ${duration(remaining)}</span>`
+  }
+  return '<span class="pill off"><i></i>已关闭</span>'
+}
+
+/** Count every live deadline down without waiting for a repaint. */
+function tickClocks() {
+  document.querySelectorAll('[data-countdown]').forEach((node) => {
+    const expiresAt = Number(node.dataset.countdown)
+    if (Number.isFinite(expiresAt)) node.textContent = `${duration(Math.max(0, expiresAt - Date.now()))} 后超时`
+  })
+  const pill = document.getElementById('modePill')
+  if (!pill) return
+  const deadline = Number(pill.dataset.deadline)
+  if (!Number.isFinite(deadline)) return
+  const left = Math.max(0, deadline - Date.now())
+  pill.textContent = `临时 · ${duration(left)}`
+  // Under 30s the mode is about to flip; warn in the same token the pairing
+  // card uses so the operator learns one colour, not two.
+  pill.classList.toggle('warn', left > 30000)
+  pill.classList.toggle('off', left === 0)
+}
+
+function renderHead(title, subtitle = '') {
+  const sub = subtitle || SUBTITLES[state.active] || ''
+  $('head').innerHTML = `<div class="head">
+    <div class="headl"><h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div>
+    <div class="headr">
+      ${statusPill()}
+      <button class="btn ghost" data-action="refresh"><svg width="15" height="15" viewBox="0 0 16 16"><use href="#i-refresh"/></svg>刷新</button>
+      ${state.active === 'overview' ? '<button class="btn primary" data-action="goto-pair">生成配对码</button>' : ''}
+    </div>
+  </div>`
+  bindActions($('head'))
+}
+
+function overviewSignature(s) {
+  if (!s) return ''
+  const tunnel = s.network?.tunnel || {}
+  return JSON.stringify({
+    mode: s.mode,
+    name: s.gatewayName,
+    primary: s.network?.addresses?.[0] || '',
+    publicUrl: s.network?.publicUrl || '',
+    effectivePublicUrl: s.network?.effectivePublicUrl || '',
+    // The route is part of the identity: a phone that moves from LAN to the
+    // tunnel must repaint, even though the device id did not change.
+    clients: (s.clients || [])
+      .map((client) => [client.deviceId, client.route, client.peer || '', client.endpoint || ''])
+      .sort(),
+    tunnel: [tunnel.state, tunnel.mode, tunnel.publicUrl, tunnel.enabled],
+    devices: (s.devices || []).map((device) => [device.id, device.name, device.lastSeenAt, device.lastRoute]),
+    approvals: (s.approvals || []).map((entry) => [entry.approvalId, entry.command]),
+    audit: (s.audit || []).map((entry) => [entry.at, entry.action, entry.target]),
+    counters: s.counters,
+    notifications: s.notifications,
+    pendingHitl: s.pendingHitl,
+    services: s.services,
+    mdns: s.mdns,
+    commandApproval: s.commandApproval,
+    rates: [state.rates.in[state.rates.in.length - 1], state.rates.out[state.rates.out.length - 1]]
+  })
+}
+
+/** Signature of what the network page shows, for poll-driven repaints. */
+function networkSignature(s) {
+  if (!s) return ''
+  const tunnel = s.network?.tunnel || {}
+  return JSON.stringify({
+    clients: (s.clients || []).map((client) => [client.deviceId, client.route, client.endpoint, client.connectedAt]),
+    tunnel: [tunnel.state, tunnel.mode, tunnel.publicUrl, tunnel.enabled, tunnel.lastError],
+    port: s.port,
+    host: s.host
+  })
+}
+
+/** Never repaint a tab while the user is typing into it. */
+function isEditingField() {
+  const el = document.activeElement
+  if (el === null || el === undefined) return false
+  const tag = el.tagName
+  return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA'
+}
+
+/** Polling must not replace a button under the pointer; only tick live text. */
+function updateLiveOverview() {
+  tickPanel()
+}
+
+/** The once-a-second text refresh, shared by the poller and the tick timer. */
+function tickPanel() {
+  const s = state.status
+  if (s) {
+    const uptime = document.getElementById('statUptime')
+    if (uptime) uptime.textContent = clock(s.uptimeMs + (Date.now() - s.fetchedAt))
+  }
+  tickClocks()
+}
+
+/* ---------- traffic series ---------- */
+const RATE_WINDOW = 48
+
+/**
+ * The gateway only counts frames; the traffic cards need a rate. Derive one
+ * per poll from the counter deltas and keep a short window for the chart.
+ */
+function trackRates(status) {
+  const counters = status?.counters || {}
+  const now = Date.now()
+  const previous = state.rateSample
+  if (previous && now > previous.at) {
+    const seconds = (now - previous.at) / 1000
+    const incoming = Math.max(0, (counters.framesIn || 0) - previous.in)
+    const outgoing = Math.max(0, (counters.framesOut || 0) - previous.out)
+    pushRate('in', incoming / seconds)
+    pushRate('out', outgoing / seconds)
+  }
+  state.rateSample = {
+    at: now,
+    in: counters.framesIn || 0,
+    out: counters.framesOut || 0
+  }
+}
+function pushRate(key, value) {
+  const list = state.rates[key]
+  list.push(Math.max(0, Math.round(value * 10) / 10))
+  if (list.length > RATE_WINDOW) list.shift()
+}
+function rateOf(key) {
+  const list = state.rates[key]
+  return list.length === 0 ? 0 : list[list.length - 1]
+}
+function peakOf(key) {
+  const list = state.rates[key]
+  return list.length === 0 ? 0 : Math.max(...list)
+}
+function formatRate(value) {
+  if (value >= 1000) return `${(value / 1000).toFixed(1)}k`
+  if (value >= 100) return String(Math.round(value))
+  return value.toFixed(1)
+}
+
+/**
+ * The sparkline sits on the card's bottom edge with its zero line at the
+ * bottom, so idle traffic leaves no line at all.
+ */
+function sparkline(values, tone) {
+  const width = 100
+  const height = 30
+  if (values.length < 2) {
+    return `<svg class="spark ${tone}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true"></svg>`
+  }
+  const max = Math.max(...values, 1)
+  const step = width / (values.length - 1)
+  const points = values.map((value, index) => [
+    index * step,
+    height - (value / max) * (height - 3) - 1.5
+  ])
+  const line = points
+    .map((point, index) => `${index === 0 ? 'M' : 'L'}${point[0].toFixed(2)} ${point[1].toFixed(2)}`)
+    .join(' ')
+  const area = `${line} L${width} ${height} L0 ${height} Z`
+  return `<svg class="spark ${tone}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">
+    <path class="spark-area" d="${area}"></path>
+    <path class="spark-line" d="${line}"></path>
+  </svg>`
+}
+
+/* ---------- overview ---------- */
+function renderOverview() {
+  const s = state.status
+  if (!s) { $('content').innerHTML = '<div class="empty">正在读取网关状态…</div>'; return }
+  const devices = s.devices || []
+  const online = s.clients || []
+  const audit = s.audit || []
+  const addresses = s.network?.addresses || []
+  const primary = addresses[0] || ''
+  const services = s.services || {}
+  const approvals = s.approvals || []
+  const tunnel = s.network?.tunnel || {}
+
+  const approvalCards = approvals.map((entry) => `<div class="todo-item">
+    <code>${esc(entry.command)}</code>
+    <div class="foot-note">${esc(entry.deviceName || '设备')} · ${esc(entry.workdir || '—')}</div>
+    <div class="todo-actions">
+      <button class="btn primary sm" data-action="approve-command" data-id="${esc(entry.approvalId)}">允许</button>
+      <button class="btn ghost sm" data-action="deny-command" data-id="${esc(entry.approvalId)}">拒绝</button>
+      <b class="mono faint" style="margin-left:auto;align-self:center" data-countdown="${entry.expiresAt}">${duration(Math.max(0, entry.expiresAt - Date.now()))} 后超时</b>
+    </div>
+  </div>`).join('')
+
+  const serviceCells = Object.entries(services).map(([name, ok]) => `
+    <div class="svccell">
+      <span class="glyph-badge ${ok ? 'on' : 'off'}"><svg width="16" height="16" viewBox="0 0 16 16"><use href="#${serviceGlyph(name)}"/></svg></span>
+      <div class="t-main"><b>${esc(serviceLabel(name))}</b><span>${ok ? '可用' : '宿主未提供'}</span></div>
+      <i class="dot ${ok ? '' : 'miss'}"></i>
+    </div>`).join('')
+
+  const auditRows = audit.length === 0
+    ? '<tr><td colspan="5"><div class="empty">今天还没有记录</div></td></tr>'
+    : audit.slice(0, 6).map((entry) => `<tr data-audit-q="${esc(entry.action)}" style="cursor:pointer">
+      <td class="mono">${when(entry.at)}</td>
+      <td class="nowrap">${esc(entry.deviceName || entry.actor || '—')}</td>
+      <td class="mono">${esc(entry.action)}</td>
+      <td class="mono" title="${esc(entry.target || '')}">${esc(entry.target || '—')}</td>
+      <td><span class="state ${entry.result === 'ok' ? '' : 'off'}"><i></i>${esc(entry.result)}</span></td>
+    </tr>`).join('')
+
+  const running = s.mode !== 'disabled'
+  const stateTitle = s.mode === 'persistent' ? '常驻开启' : s.mode === 'temporary' ? '临时开启' : '已关闭'
+
+  /* Which way each live device actually reaches this machine. The old layout
+     kept this in a table at the very bottom; "how is my phone connected" is a
+     first-screen question, so it sits under the address. */
+  const routeRows = online.length === 0
+    ? '<div class="todo-empty">当前没有设备在线</div>'
+    : online.map((client) => {
+        const device = devices.find((entry) => entry.id === client.deviceId)
+        const peer = client.peer || client.endpoint || client.ip || '—'
+        return `<div class="route-row">
+          <span class="chip ${client.route === 'tunnel' ? 'tunnel' : 'ok'}">${routeLabel(client.route)}</span>
+          <span class="rn">${esc(device?.name || client.deviceName || '设备')}</span>
+          <span class="re">${esc(peer)}</span>
+        </div>`
+      }).join('')
+
+  const tunnelClients = online.filter((client) => client.route === 'tunnel')
+  const tunnelInUse = tunnelClients.length > 0
+    ? `${tunnelClients.length} 台正在走公网`
+    : (tunnel.state === 'running'
+      ? (online.length === 0 ? '未使用（没有设备在线）' : '未使用（在线的设备都走局域网）')
+      : '隧道未运行')
+
+  const tiles = [
+    { label: '在线设备', value: String(online.length), sub: `共 ${devices.length} 台已配对` },
+    { label: '待批准', value: String(approvals.length), sub: approvals.length > 0 ? '超时自动拒绝' : '没有排队动作', hot: approvals.length > 0 },
+    { label: '公网隧道', value: tunnel.state === 'running' ? (tunnel.mode === 'named' ? '命名隧道' : '已连接') : '未运行', small: true, sub: tunnelInUse },
+    { label: '运行时长', value: clock(s.uptimeMs || 0), id: 'statUptime', sub: `启动于 ${when(s.startedAt || 0)}` }
+  ].map((tile) => `<div class="tile${tile.hot ? ' hot' : ''}">
+      <span class="tl">${esc(tile.label)}</span>
+      <span class="tv"${tile.small ? ' style="font-size:22px"' : ''}${tile.id ? ` id="${tile.id}"` : ''}>${esc(tile.value)}</span>
+      <span class="ts">${esc(tile.sub)}</span>
+    </div>`).join('')
+  const quickTunnelNote = (tunnel.state === 'running' && tunnel.mode === 'quick')
+    ? `<div class="warnblock"><svg width="16" height="16" viewBox="0 0 16 16"><use href="#i-alert"/></svg><div><b>快速隧道是临时地址</b>，电脑重启后会变。手机需要重新配对才能拿到新地址；想固定地址请改用命名隧道（需要域名）。</div></div>`
+    : ''
+  const mdnsOn = s.mdns?.configured === true
+  const approveDesktop = s.commandApproval === 'desktop'
+  const publicUrl = s.network?.effectivePublicUrl || s.network?.publicUrl || ''
+
+  /* 概览一屏双列：左列=本机（连接/磁贴/开关/服务），右列=设备与动态（待办/暴露/最近）；
+     列在 ≥1081 时填满视口高度各自滚动，页面不出滚动条。 */
+  $('content').innerHTML = `
+    <div class="two-col ov">
+      <div>
+      <section class="card hero">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-conn"/></svg></span>
+          <b>连接状态</b>
+          <span class="right">${s.mode === 'disabled' ? '网关未监听' : '局域网可达'}</span>
+        </div>
+        <div class="hero-main">
+          <div class="hero-state">
+            <span class="pill ${running ? '' : 'off'}"><i></i>${stateTitle}</span>
+            ${tunnel.state === 'running' ? '<span class="chip tunnel"><i></i>隧道已连接</span>' : ''}
+            ${publicUrl ? '<span class="chip">公网入口已配置</span>' : ''}
+          </div>
+          <h2>${esc(hostOnly(primary) || '未监听')}</h2>
+          <div class="route-list">${routeRows}</div>
+        </div>
+        <div class="hero-meta">
+          <div><span>端口</span><b class="num">${esc(s.port || '—')}</b></div>
+          <div><span>已配对</span><b class="num">${devices.length} 台</b></div>
+          <div><span>网关</span><b class="truncate">${esc(s.gatewayName || '—')}</b></div>
+        </div>
+      </section>
+
+      <div class="tiles ov-tiles">${tiles}</div>
+
+      <section class="card" style="margin-top:16px">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-split"/></svg></span>
+          <b>网关与开关</b>
+          <span class="right">关闭后在线设备会断开</span>
+        </div>
+        <div class="seg" role="group" aria-label="网关模式">
+          <button data-gw-mode="disabled" class="${s.mode === 'disabled' ? 'on' : ''}">关闭</button>
+          <button data-gw-mode="temporary" class="${s.mode === 'temporary' ? 'on' : ''}">临时</button>
+          <button data-gw-mode="persistent" class="${s.mode === 'persistent' ? 'on' : ''}">常驻</button>
+        </div>
+        <div class="foot-note">「临时」在无连接后自动关闭；「常驻」会一直监听，直到你手动关闭。</div>
+        <div class="switchrow">
+          <button class="switchrow-item" data-action="toggle-mdns" data-enabled="${mdnsOn ? '0' : '1'}">
+            <span class="t-main"><b>mDNS 广播</b><span>${mdnsOn ? (s.mdns?.listening ? '广播中 · 本机可发现' : '已启用但未监听') : '默认关闭'}</span></span>
+            <span class="switch ${mdnsOn ? 'on' : ''}"></span>
+          </button>
+          <button class="switchrow-item" data-action="toggle-approval-mode" data-mode="${approveDesktop ? 'confirm' : 'desktop'}">
+            <span class="t-main"><b>桌面逐条批准</b><span>${approveDesktop ? '命令停在本机等你点允许' : '默认由手机端确认'}</span></span>
+            <span class="switch ${approveDesktop ? 'on' : ''}"></span>
+          </button>
+        </div>
+      </section>
+
+      <section class="card" style="margin-top:16px">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-verified"/></svg></span>
+          <b>服务状态</b>
+          <span class="right">宿主提供的服务</span>
+        </div>
+        <div class="svcgrid">${serviceCells || '<div class="empty">宿主没有报告任何服务</div>'}</div>
+      </section>
+      </div>
+
+      <div>
+      <section class="todo${approvals.length > 0 ? ' hot' : ''}">
+        <div class="cardhead">
+          <span class="glyph${approvals.length > 0 ? ' warn' : ''}"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#${approvals.length > 0 ? 'i-alert' : 'i-verified'}"/></svg></span>
+          <b>待办</b>
+          <span class="right">${approvals.length > 0 ? `${approvals.length} 项等你批准` : '没有排队动作'}</span>
+        </div>
+        ${approvals.length > 0
+          ? `<div class="todo-scroll">${approvalCards}</div>`
+          : '<div class="todo-empty"><b>没有待批准的动作</b><span>手机发起的命令会停在这里等你点允许。</span></div>'}
+        <div class="todo-foot">${approveDesktop
+          ? '桌面逐条批准已开启：命令停在本机，直到你点允许。'
+          : '当前由手机端确认；打开「桌面逐条批准」可改为在本机逐条把关。'}</div>
+      </section>
+
+      <section class="card exposure" style="margin-top:16px">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-net"/></svg></span>
+          <b>暴露面</b>
+          <span class="right">谁能连上这台机器</span>
+        </div>
+        <div class="addrrow">
+          <b class="truncate">${esc(dialLabel(primary) || '未监听')}</b>
+          <span class="chip ok">局域网</span>
+          ${primary ? `<span class="copy" data-copy="${esc(primary)}">复制</span>` : ''}
+        </div>
+        <div class="addrrow">
+          <b class="truncate">${esc(publicUrl ? hostOnly(publicUrl) : '未配置公网入口')}</b>
+          <span class="chip ${publicUrl ? 'warn' : ''}">公网</span>
+          ${publicUrl ? `<span class="copy" data-copy="${esc(publicUrl)}">复制</span>` : ''}
+        </div>
+        ${quickTunnelNote}
+        <div class="foot-note">面板只绑本机回环，手机走网关地址。<span class="link" data-tab-link="network" style="margin-left:4px">改绑定与端口</span></div>
+      </section>
+
+      <section class="card" style="margin-top:16px">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-conn"/></svg></span>
+          <b>最近连接</b>
+          <span class="link" data-tab-link="security">查看审计 <svg width="13" height="13" viewBox="0 0 16 16"><use href="#i-arrow"/></svg></span>
+        </div>
+        <div class="tablewrap">
+          <table class="grid-table audit-table">
+            <thead><tr><th>时间</th><th>设备</th><th>动作</th><th>目标</th><th>结果</th></tr></thead>
+            <tbody>${auditRows}</tbody>
+          </table>
+        </div>
+      </section>
+      </div>
+    </div>
+  `
+  state.overviewSignature = overviewSignature(s)
+  bindActions($('content'))
+}
+
+function scopeAvailability(scopeId, services) {
+  const available = services || {}
+  const missing = (name) => available[name] === false
+  if ((scopeId === 'files.read' || scopeId === 'files.write' || scopeId === 'git.read' || scopeId === 'git.write') && missing('fs')) {
+    return { disabled: true, reason: '宿主未提供 fs 服务' }
+  }
+  if (scopeId === 'run.command' && missing('shell')) {
+    return { disabled: true, reason: '宿主未提供 shell 服务' }
+  }
+  if (scopeId === 'run.terminal' && missing('terminalController')) {
+    return { disabled: true, reason: '宿主未提供 terminal 服务' }
+  }
+  if (scopeId.startsWith('control.')) {
+    const any = ['pluginManager', 'pluginInventory', 'settings', 'llm', 'agentDefaultModel']
+      .some((name) => available[name] !== false)
+    if (!any) return { disabled: true, reason: '宿主未提供控制服务' }
+  }
+  return { disabled: false, reason: '' }
+}
+
+/**
+ * The scope checkbox row. Shared by pairing, the default-grant editor and the
+ * per-device editor — the three places used to carry their own copy, so a change
+ * to how a risk reads landed on two of three.
+ *
+ * `locked` is the set a given surface cannot offer; it differs by context
+ * (pairing always grants talk/decide, the defaults editor cannot strip the
+ * default set, a device editor can strip anything).
+ */
+function scopeRows(scopes, services, { locked = [], checked = null } = {}) {
+  const lockedSet = new Set(locked)
+  return scopes.map((scope) => {
+    const availability = scopeAvailability(scope.id, services)
+    const disabled = lockedSet.has(scope.id) || availability.disabled
+    const isOn = checked === null ? scope.default === true : checked.has(scope.id)
+    const tone = scope.risk === '执行' ? 'danger'
+      : scope.risk === '写入' ? 'warn'
+        : scope.risk === '管理' ? 'ctrl'
+          : 'ok'
+    return `<div class="scope-row${disabled ? ' locked' : ''}">
+      <input type="checkbox" value="${esc(scope.id)}" ${isOn ? 'checked' : ''} ${disabled ? 'disabled' : ''}>
+      <span class="nm">${esc(scope.label)}</span>
+      <span class="ds">${esc(scope.note)}${availability.disabled ? ` · ${esc(availability.reason)}` : ''}</span>
+      <span class="risk chip ${tone}">${esc(scope.risk)}</span>
+    </div>`
+  }).join('')
+}
+
+/** Checked scope ids inside one list, for save handlers. */
+function checkedScopes(root) {
+  return [...root.querySelectorAll('.scope-list input[type=checkbox]:checked')].map((input) => input.value)
+}
+
+function renderPairing() {
+  const caps = state.caps
+  if (!caps) { $('content').innerHTML = '<div class="empty">正在读取能力…</div>'; return }
+  const pairing = state.pairing
+  const remaining = pairing ? pairing.expiresAt - Date.now() : 0
+  const expired = pairing !== null && remaining <= 0
+  const warn = pairing !== null && remaining > 0 && remaining <= 30000
+  const qr = pairing ? `<div class="qr-card ${expired ? 'expired' : ''}">
+      <img src="${pairing.qr}" alt="配对二维码"${pairing.qrWidth ? ` style="width:${pairing.qrWidth}px"` : ''}>
+      <div class="code">${esc(pairing.encoded)}</div>
+      <div class="ttl ${warn ? 'warn' : ''}">${expired
+        ? '已过期，请重新生成'
+        : `剩余 <b id="pairTtl">${duration(remaining)}</b> · 一次性`}</div>
+      <div class="field" style="width:100%;gap:8px">
+        ${expired ? '' : `<button class="btn ghost" style="flex:1" data-copy="${esc(pairing.encoded)}">复制配对串</button>`}
+        <button class="btn ghost" style="flex:1" data-action="new-pair">重新生成</button>
+      </div>
+    </div>` : `<div class="qr-slot">
+      <svg width="76" height="76" viewBox="0 0 72 72" aria-hidden="true">
+        <rect x="6" y="6" width="24" height="24" rx="5" fill="none" stroke="currentColor" stroke-width="3"/>
+        <rect x="13" y="13" width="10" height="10" rx="2" fill="currentColor"/>
+        <rect x="42" y="6" width="24" height="24" rx="5" fill="none" stroke="currentColor" stroke-width="3"/>
+        <rect x="49" y="13" width="10" height="10" rx="2" fill="currentColor"/>
+        <rect x="6" y="42" width="24" height="24" rx="5" fill="none" stroke="currentColor" stroke-width="3"/>
+        <rect x="13" y="49" width="10" height="10" rx="2" fill="currentColor"/>
+        <rect x="42" y="42" width="10" height="10" rx="2" fill="currentColor"/>
+        <rect x="56" y="42" width="10" height="10" rx="2" fill="currentColor"/>
+        <rect x="49" y="49" width="10" height="10" rx="2" fill="currentColor"/>
+        <rect x="42" y="56" width="10" height="10" rx="2" fill="currentColor"/>
+        <rect x="56" y="56" width="10" height="10" rx="2" fill="currentColor"/>
+      </svg>
+      <span>生成配对码后显示二维码</span>
+    </div>`
+
+  /* Pairing always grants the base set, so listing it as twelve checkboxes
+     invited the reader to hunt for the real decision. Split it: what is
+     already on, and what this pairing is actually choosing. */
+  const always = caps.scopes.filter((scope) => ['talk', 'decide', 'files.read', 'notify'].includes(scope.id))
+  const optional = caps.scopes.filter((scope) => !['talk', 'decide', 'files.read', 'notify'].includes(scope.id))
+  const baseChips = always
+    .map((scope) => `<span class="chip ok">${esc(scope.label)}</span>`)
+    .join('')
+  const optRows = scopeRows(optional, caps.services, { checked: new Set(always.map((s) => s.id)) })
+
+  $('content').innerHTML = `
+    <div class="pair-grid">
+      <section class="card">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-pair"/></svg></span>
+          <b>配对码</b>
+          <span class="right">一次性 · 5 分钟</span>
+        </div>
+        ${qr}
+        <div class="field"><label>设备名</label><input id="pairDeviceName" type="text" placeholder="我的手机"></div>
+        <div class="field"><button class="btn primary" data-action="generate-pair" style="margin-left:auto" ${state.status?.mode === 'disabled' ? 'disabled' : ''}>生成配对码</button></div>
+        <div class="foot-note">配对码只显示一次；旧码生成后立即失效。串里会带上局域网与公网两类地址，手机在家里走局域网、在外面走公网。</div>
+      </section>
+      <section class="card">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-cap"/></svg></span>
+          <b>这台设备能做什么</b>
+          <span class="right">手机只能减少，不能增加</span>
+        </div>
+        <div class="always-on">
+          <span class="ds">默认就有</span>
+          <div class="chips">${baseChips}</div>
+        </div>
+        <div class="scope-list">${optRows}</div>
+        <div class="foot-note">高危能力会记入审计，客户端每次使用时还会再次确认。要改新设备的默认授予，去「能力」页。</div>
+      </section>
+    </div>`
+  bindActions($('content'))
+}
+
+function devicesSignature(s) {
+  return JSON.stringify({
+    devices: s?.devices || [],
+    online: (s?.clients || []).map((client) => client.deviceId).sort()
+  })
+}
+
+function renderDevices() {
+  state.devicesSignature = devicesSignature(state.status)
+  const rows = state.devices.map((device) => {
+    const online = (state.status?.clients || []).some((client) => client.deviceId === device.id)
+    return `<tr data-device-row data-name="${esc(`${device.name} ${device.platform}`.toLowerCase())}" data-ip="${esc(String(device.lastIp || ''))}">
+      <td><div class="nm" style="font-weight:600">${esc(device.name)}</div><div class="sub">${esc(device.platform)} · ${online ? '在线' : '离线'}</div></td>
+      <td><div style="display:flex;gap:6px;flex-wrap:wrap">${device.scopes.map((scope) => `<span class="chip ${scope === 'run.command' || scope === 'run.terminal' ? 'danger' : scope === 'files.write' || scope === 'git.write' ? 'warn' : 'ok'}">${esc(scope)}</span>`).join('')}</div></td>
+      <td><span class="state ${online ? '' : 'off'}"><i></i>${online ? '刚刚' : ago(device.lastSeenAt)}</span></td>
+      <td class="mono">${esc(device.lastIp || '—')}</td>
+      <td style="text-align:right;white-space:nowrap">
+        <button class="btn ghost sm" data-action="edit-scopes" data-id="${esc(device.id)}">权限</button>
+        <button class="btn danger sm" data-action="revoke" data-id="${esc(device.id)}">吊销</button>
+      </td>
+    </tr>`
+  }).join('')
+  $('content').innerHTML = `<div class="card">
+    <div class="cardhead">
+      <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-device"/></svg></span>
+      <b>已配对设备</b>
+      <span class="right">${state.devices.length} 台</span>
+    </div>
+    <div class="filters"><input id="deviceSearch" type="text" placeholder="按名称 / 地址搜索" value="${esc(state.deviceQuery)}" aria-label="搜索设备"></div>
+    <div class="tablewrap scroll-y">
+      <table class="grid-table">
+        <thead><tr><th>设备</th><th>权限</th><th>最后在线</th><th>地址</th><th style="text-align:right">操作</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="5"><div class="empty">还没有设备 · 生成配对码开始</div></td></tr>'}</tbody>
+      </table>
+    </div>
+    <div class="foot-note">吊销后设备立即断开，需要重新配对；设备 token 只存哈希，面板不显示。「权限」改动对在线连接立即生效。</div>
+  </div>`
+  bindActions($('content'))
+  bindDeviceSearch()
+}
+
+function bindDeviceSearch() {
+  const input = document.getElementById('deviceSearch')
+  if (!input) return
+  const apply = () => {
+    state.deviceQuery = input.value
+    const needle = input.value.trim().toLowerCase()
+    $('content').querySelectorAll('[data-device-row]').forEach((row) => {
+      const match = needle.length === 0
+        || (row.dataset.name || '').includes(needle)
+        || (row.dataset.ip || '').includes(needle)
+      row.classList.toggle('hidden', !match)
+    })
+  }
+  input.addEventListener('input', apply)
+  apply()
+}
+
+function renderDeviceEditor() {
+  const device = state.deviceEdit
+  if (!device) { $('modal').innerHTML = ''; return }
+  const scopes = state.caps?.scopes ?? state.status?.scopeInfo ?? []
+  // A device editor can strip anything, so nothing is locked here.
+  const rows = scopeRows(scopes, state.caps?.services, {
+    checked: new Set(device.scopes)
+  })
+  $('modal').innerHTML = `<div class="modal-backdrop" data-action="close-modal">
+    <div class="modal-card" data-stop="1">
+      <h3>${esc(device.name)}</h3>
+      <div class="sub">${esc(device.platform)} · ${esc(device.id)}</div>
+      <div class="scope-list">${rows}</div>
+      <div class="foot-note">减少权限会立即影响这台设备的下一次请求；增加权限不改变它已建立的会话。</div>
+      <div class="actions">
+        <button class="btn ghost" data-action="close-modal">取消</button>
+        <button class="btn primary" data-action="save-device-scopes">保存</button>
+      </div>
+    </div>
+  </div>`
+  bindActions($('modal'))
+}
+
+function renderCapabilities() {
+  const caps = state.caps
+  if (!caps) { $('content').innerHTML = '<div class="empty">正在读取能力…</div>'; return }
+  const rows = scopeRows(caps.scopes, caps.services, {
+    locked: ['talk', 'decide', 'files.read', 'notify']
+  })
+  const services = Object.entries(caps.services || {}).map(([name, ok]) =>
+    `<div class="service ${ok ? '' : 'miss'}"><i></i>${esc(serviceLabel(name))}</div>`).join('')
+  const methods = (state.status?.hbMethods || []).map((entry) =>
+    `<div class="row"><span class="mono">${esc(entry.method)}</span><span class="right">${esc(entry.scope || '已配对')}${entry.mutating ? ' · 变更' : ''}</span></div>`).join('')
+  $('content').innerHTML = `
+    <div class="two-col">
+      <div>
+        <div class="card">
+          <div class="cardhead">
+            <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-cap"/></svg></span>
+            <b>默认授予（新配对）</b>
+            <span class="right">只影响之后的新设备</span>
+          </div>
+          <div class="scope-list">${rows}</div>
+          <div class="field"><button class="btn primary" data-action="save-scopes" style="margin-left:auto">保存默认授予</button></div>
+          <div class="foot-note">修改默认授予只影响之后的新配对；已有设备请在「设备」页调整。宿主缺服务时对应能力不可用。</div>
+        </div>
+      </div>
+      <div>
+        <div class="card">
+          <div class="cardhead">
+            <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-conn"/></svg></span>
+            <b>hb1 方法</b>
+            <span class="right">扩展信封 · 服务端校验 scope</span>
+          </div>
+          <div class="rowlist">${methods || '<div class="empty">暂无方法</div>'}</div>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <div class="cardhead">
+            <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-shield"/></svg></span>
+            <b>控制与通知</b>
+            <span class="right">P5 / P6</span>
+          </div>
+          <div class="rowlist">
+            <div class="row stack"><span class="ds">可写设置键</span><span class="stack-value mono">${esc((state.status?.settingsWritable || []).join(', ') || '未配置（拒绝写入）')}</span></div>
+            <div class="row"><span class="ds">通知收件箱</span><span class="right mono">${state.status?.notifications?.unread || 0} 未读 / ${state.status?.notifications?.total || 0} 条</span></div>
+            <div class="row"><span class="ds">下载会话</span><span class="right mono">${state.status?.downloads || 0}</span></div>
+          </div>
+          <div class="foot-note">控制写操作需要设备 scope <span class="mono">control.write</span>；设置写入还要在插件配置 <span class="mono">settingsWritable</span> 里逐键放行。通知只在本机收件箱，不承诺系统推送。</div>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <div class="cardhead">
+            <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-verified"/></svg></span>
+            <b>宿主服务</b>
+            <span class="right">缺失会置灰</span>
+          </div>
+          <div class="service-grid">${services}</div>
+        </div>
+      </div>
+    </div>`
+  bindActions($('content'))
+}
+
+function renderSecurity() {
+  const audit = state.audit
+  const filters = state.auditFilters
+  const options = ['', ...state.auditActions]
+  const actionOptions = options.map((action) =>
+    `<option value="${esc(action)}" ${filters.action === action ? 'selected' : ''}>${action ? esc(action) : '全部动作'}</option>`).join('')
+  const resultOptions = ['', 'ok', 'denied', 'failed'].map((value) =>
+    `<option value="${value}" ${filters.result === value ? 'selected' : ''}>${value || '全部结果'}</option>`).join('')
+  const rangeOptions = [['today', '今天'], ['7d', '近 7 天'], ['30d', '近 30 天'], ['all', '全部']]
+    .map(([value, label]) => `<option value="${value}" ${filters.range === value ? 'selected' : ''}>${label}</option>`).join('')
+  const rows = audit.map((entry) => `<tr>
+    <td class="mono">${when(entry.at)}</td>
+    <td class="nowrap">${esc(entry.deviceName || entry.actor || '—')}</td>
+    <td class="mono">${esc(entry.action)}</td>
+    <td class="mono" title="${esc(entry.target || '')}">${esc(entry.target || '—')}</td>
+    <td><span class="state ${entry.result === 'ok' ? '' : 'off'}"><i></i>${esc(entry.result)}</span></td>
+  </tr>`).join('')
+  const rules = state.rules.length === 0
+    ? '<div class="empty">还没有规则 · 自动批准只按工具名匹配</div>'
+    : state.rules.map((rule) => `<div class="row">
+        <span class="chip warn">自动</span>
+        <div><div class="nm">${esc(rule.name)}</div><div class="mono" style="font-size:12px;color:var(--faint)">${esc(rule.tool)}</div></div>
+        <div class="right"><span class="state"><i></i>启用</span><button class="btn danger sm" data-action="delete-rule" data-id="${esc(rule.id)}">撤销</button></div>
+      </div>`).join('')
+  $('content').innerHTML = `<div class="two-col">
+    <div>
+      <div class="card">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-device"/></svg></span>
+          <b>工作区根</b>
+          <span class="right">来自 dsh Workspace 列表</span>
+        </div>
+        <div class="rowlist">
+          ${state.workspaces.length === 0
+            ? '<div class="empty">dsh 还没有工作区</div>'
+            : state.workspaces.map((workspace) => `<div class="row"><span class="mono">${esc(workspace.path)}</span><span class="right">${esc(workspace.title)} · ${workspace.sessions} 会话</span></div>`).join('')}
+        </div>
+        <div class="foot-note">files.* / git.* 只在这些根内解析；<span class="mono">..</span> 与 symlink 逃逸一律拒绝。写入类还需设备授予 <span class="mono">files.write</span>，Git 写需 <span class="mono">git.write</span>。</div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-cap"/></svg></span>
+          <b>命令与终端</b>
+          <span class="right">P4 · 默认不授予</span>
+        </div>
+        <div class="facts">
+          <div class="fact"><b>命令</b><span>需设备授予 run.command，且每次调用要 confirm:true</span></div>
+          <div class="fact"><b>终端</b><span>需 run.terminal；每条连接独立 attach，断开即回收</span></div>
+          <div class="fact"><b>拒绝名单</b><div class="deny-chips">${['sudo', 'rm -rf /', 'shutdown', 'reboot', 'halt', 'poweroff', 'mkfs'].map((cmd) => `<span class="chip mono">${esc(cmd)}</span>`).join('')}</div></div>
+          <div class="fact fact-row">
+            <b>桌面审批</b><span>每条桥内命令由本机面板点击后执行</span>
+            <span class="actions-inline">
+              <button class="btn sm ${state.status?.commandApproval === 'desktop' ? 'primary' : 'ghost'}" data-action="set-approval-mode" data-mode="desktop">逐条批准</button>
+              <button class="btn sm ${state.status?.commandApproval === 'confirm' ? 'primary' : 'ghost'}" data-action="set-approval-mode" data-mode="confirm">仅 confirm</button>
+            </span>
+          </div>
+        </div>
+        <div class="foot-note">桥内命令不属于任何 agent turn，宿主 approval waterfall 在 turn 外直接拒绝。选择「逐条批准」后，命令会停在概览的待批准卡里，只有本机面板允许才会交给 shell；手机端收到 run.approval-* 事件，拒绝/超时都不执行。命令通过宿主 ctx.shell 执行，输出保留在桥内环形缓冲；终端走宿主 terminalController 的真实 PTY。两者都记审计，越权请求在服务端拒绝。</div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-shield"/></svg></span>
+          <b>自动批准规则</b>
+          <span class="right">${state.rules.length} 条 · 仍然回 allowed-once</span>
+        </div>
+        <div class="rowlist">${rules}</div>
+        <div class="field"><label>名称</label><input id="ruleName" type="text" placeholder="只读工具自动批准"></div>
+        <div class="field"><label>工具名</label><input id="ruleTool" type="text" placeholder="read_file 或 mcp__files__*"></div>
+        <div class="field"><button class="btn primary sm" data-action="add-rule" style="margin-left:auto">添加规则</button></div>
+        <div class="foot-note">只按工具名精确匹配，尾部 <span class="mono">*</span> 表示前缀；匹配成功仍记审计。规则不读取参数，避免伪造理由绕过。</div>
+      </div>
+      <div class="card" style="margin-top:16px;background:var(--danger-soft)">
+        <div class="cardhead">
+          <span class="glyph-badge danger"><svg width="18" height="18" viewBox="0 0 16 16"><use href="#i-alert"/></svg></span>
+          <b style="color:var(--on-danger-soft)">危险区</b>
+          <span class="right">二次确认 · 写审计</span>
+        </div>
+        <div class="rowlist">
+          <div class="row" style="background:transparent"><span class="ds">吊销所有设备：立即断开全部在线连接，设备需要重新配对。</span><button class="btn danger solid sm" style="margin-left:auto" data-action="revoke-all">吊销所有设备</button></div>
+          <div class="row" style="background:transparent"><span class="ds">重置网关身份：更换 gatewayId，已配对设备与未使用配对码全部失效。</span><button class="btn danger solid sm" style="margin-left:auto" data-action="reset-identity">重置网关身份</button></div>
+        </div>
+        <div class="foot-note" style="color:var(--on-danger-soft);opacity:.8">没有「关闭审计」，也没有「一键全部允许」。这两项都不能撤销。</div>
+      </div>
+    </div>
+    <div class="card audit-card">
+      <div class="cardhead">
+        <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-conn"/></svg></span>
+        <b>审计</b>
+        <span class="right">最近 ${audit.length} 条</span>
+      </div>
+      <div class="filters">
+        <select id="auditAction">${actionOptions}</select>
+        <select id="auditResult">${resultOptions}</select>
+        <select id="auditRange">${rangeOptions}</select>
+        <input id="auditQuery" type="text" placeholder="设备 / 目标" value="${esc(filters.q)}">
+        <button class="btn ghost sm" data-action="apply-audit">筛选</button>
+        <button class="btn ghost sm" data-action="export-audit">导出 JSONL</button>
+      </div>
+      <div class="tablewrap">
+        <table class="grid-table audit-table">
+          <thead><tr><th>时间</th><th>设备</th><th>动作</th><th>目标</th><th>结果</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="5"><div class="empty">还没有记录</div></td></tr>'}</tbody>
+        </table>
+      </div>
+      <div class="foot-note">审计只追加；面板不显示 token / API Key / 命令正文。导出为 JSONL（当前筛选条件）。</div>
+    </div>
+  </div>`
+  bindActions($('content'))
+}
+
+function tunnelToast(tunnel) {
+  if (!tunnel) return '未返回状态'
+  if (tunnel.installed === false) return '未找到 cloudflared'
+  if (tunnel.state === 'running') return tunnel.publicUrl ? `已连接 ${tunnel.publicUrl}` : '已连接'
+  if (tunnel.state === 'starting') return '正在建立…'
+  if (tunnel.state === 'error') return `失败：${tunnel.lastError || '未知原因'}`
+  if (tunnel.state === 'missing') return '未找到 cloudflared'
+  return '未运行'
+}
+
+/** cloudflared needs a few seconds; poll until it leaves `starting`. */
+async function watchTunnel(rounds = 8) {
+  for (let index = 0; index < rounds; index += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    try {
+      state.network = await api('/api/network')
+    } catch {
+      return
+    }
+    if (state.active === 'network') renderNetwork()
+    const tunnel = state.network?.tunnel || {}
+    if (tunnel.state !== 'starting') return
+  }
+}
+
+function renderNetwork() {
+  const network = state.network
+  if (!network) { $('content').innerHTML = '<div class="empty">正在读取网络…</div>'; return }
+  const addresses = (network.addresses || []).map((address) => `<div class="row"><span class="mono">${esc(address)}</span><span class="right">${address.includes('127.0.0.1') ? '回环' : '局域网'}</span></div>`).join('')
+  const clients = state.status?.clients || []
+  const clientRows = clients.length === 0
+    ? '<div class="empty">当前没有设备在线</div>'
+    : clients.map((client) => {
+        const detail = [client.endpoint, client.peer ? `对端 ${client.peer}` : ''].filter(Boolean).join(' · ')
+        return `<div class="row">
+          <span class="chip ${routeChipClass(client.route)}">${routeLabel(client.route)}</span>
+          <div class="truncate" style="flex:1"><b class="truncate">${esc(client.deviceName || '设备')}</b><div class="mono" style="font-size:11px;color:var(--faint)">${esc(detail || '—')}</div></div>
+          <span class="right">${duration(Date.now() - (client.connectedAt || Date.now()))}</span>
+        </div>`
+      }).join('')
+  const mdns = network.mdns || {}
+  const discovery = network.discovery || {}
+  const mdnsState = mdns.listening
+    ? `广播中 · ${esc(mdns.serviceName || '')}`
+    : (mdns.configured ? `已启用但未监听${mdns.error ? ` · ${esc(mdns.error)}` : ''}` : '未启用')
+  const bindMode = (network.lanHost === '127.0.0.1' || network.lanHost === '::1' || network.lanEnabled === false) ? 'local' : 'lan'
+  const tunnel = network.tunnel || {}
+  const tunnelMode = tunnel.mode === 'named' ? 'named' : 'quick'
+  const tunnelEnabled = tunnel.enabled === true
+  const tunnelUrl = tunnel.publicUrl || ''
+  const tunnelDot = tunnel.state === 'running' ? 'ok' : (tunnel.state === 'error' || tunnel.state === 'missing') ? 'err' : ''
+  const tunnelLabel = tunnel.installed === false
+    ? '未安装 cloudflared'
+    : tunnel.state === 'running'
+      ? `已连接 · ${duration(tunnel.uptimeMs || 0)}`
+      : tunnel.state === 'starting'
+        ? '正在建立…'
+        : tunnel.state === 'missing'
+          ? '未安装 cloudflared'
+          : tunnel.state === 'error'
+            ? '失败，等待重试'
+            : (tunnelEnabled ? '已启用但未运行' : '未启用')
+  const installHint = 'brew install cloudflared'
+  const tunnelClients = clients.filter((client) => client.route === 'tunnel')
+  const tunnelUseLabel = tunnelClients.length > 0
+    ? `${tunnelClients.length} 台正在走公网`
+    : (tunnel.state === 'running'
+      ? (clients.length === 0 ? '未使用（没有设备在线）' : '未使用（在线设备都走局域网）')
+      : '—')
+  const tunnelCard = `
+        <div class="row"><span class="ds">状态</span><span class="right"><span class="dot ${tunnelDot}"></span>${esc(tunnelLabel)}</span></div>
+        ${tunnelUrl
+          ? `<div class="row"><span class="mono">${esc(tunnelUrl)}</span><span class="copy" data-copy="${esc(tunnelUrl)}">复制</span></div>`
+          : '<div class="row"><span class="mono">未连接</span></div>'}
+        <div class="row"><span class="ds">手机当前是否在用</span><span class="right">${esc(tunnelUseLabel)}</span></div>
+        ${tunnel.lastError ? `<div class="row"><span class="ds">原因</span><span class="right">${esc(tunnel.lastError)}</span></div>` : ''}
+        ${network.effectivePublicUrl && network.effectivePublicUrl !== network.publicUrl
+          ? `<div class="row"><span class="ds">配对下发</span><span class="right mono">${esc(network.effectivePublicUrl)}</span></div>`
+          : ''}
+        <div class="field">
+          <label>模式</label>
+          <select id="tunnelMode">
+            <option value="quick" ${tunnelMode === 'quick' ? 'selected' : ''}>快速隧道 · 免账号，地址每次启动都变</option>
+            <option value="named" ${tunnelMode === 'named' ? 'selected' : ''}>命名隧道 · 固定域名（Cloudflare 面板建）</option>
+          </select>
+        </div>
+        ${tunnelMode === 'named' ? `
+        <div class="field">
+          <label>公网域名</label>
+          <input id="tunnelHostname" type="text" placeholder="bridge.example.com" value="${esc(tunnel.hostname || '')}">
+        </div>
+        <div class="field">
+          <label>Tunnel token</label>
+          <input id="tunnelToken" type="password" autocomplete="off" placeholder="${tunnel.hasToken ? '已保存 · 留空表示不改' : '粘贴 Cloudflare Zero Trust 里的 token'}">
+          ${tunnel.hasToken ? '<button class="btn ghost sm" data-action="tunnel-clear-token">清除</button>' : ''}
+        </div>` : ''}
+        <div class="field">
+          <button class="btn ghost sm" data-action="tunnel-save">保存设置</button>
+          <button class="btn ${tunnelEnabled ? 'ghost' : 'primary'} sm" data-action="tunnel-toggle" data-enabled="${tunnelEnabled ? '0' : '1'}">${tunnelEnabled ? '停止隧道' : '启动隧道'}</button>
+          <button class="btn ghost sm" data-action="tunnel-restart">重启</button>
+        </div>
+        ${tunnel.installed === false
+          ? `<div class="row"><span class="mono">${esc(installHint)}</span><span class="copy" data-copy="${esc(installHint)}">复制</span></div>
+             <div class="foot-note">brew 不可用时可直接下载官方二进制到 <span class="mono">~/.local/bin/cloudflared</span>，面板会自动找到它。</div>`
+          : ''}
+        <div class="foot-note">隧道是加在局域网之上的第二条路：手机在同一网段仍走局域网，换到别的网络才回落到这里。快速隧道地址每次启动都会变，变了要重新配对；命名隧道用固定域名，不需要。命名隧道的 ingress 规则在 Cloudflare 面板里配（指向 http://localhost:${esc(network.port)}）。</div>`
+
+  $('content').innerHTML = `<div class="two-col">
+    <div>
+      <div class="card">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-net"/></svg></span>
+          <b>监听</b>
+          <span class="right">${bindMode === 'lan' ? '局域网' : '仅回环'}</span>
+        </div>
+        <div class="field">
+          <label>绑定地址</label>
+          <select id="netBind">
+            <option value="lan" ${bindMode === 'lan' ? 'selected' : ''}>所有网卡 · 0.0.0.0</option>
+            <option value="local" ${bindMode === 'local' ? 'selected' : ''}>仅本机 · 127.0.0.1</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>端口</label>
+          <input id="netPort" type="number" min="1" max="65535" value="${esc(network.port)}">
+          <button class="btn primary sm" data-action="save-network">保存并重启</button>
+        </div>
+        <div class="rowlist" style="margin-top:10px">
+          <div class="row"><span class="mono">当前 ${esc(network.host || network.lanHost || '—')}:${esc(network.port)}</span><span class="right">${state.status?.mode === 'disabled' ? '已关闭' : '监听中'}</span></div>
+          <div class="row"><span class="ds">面板地址</span><span class="right mono">${esc(network.panelUrl || '')}</span></div>
+        </div>
+        <div class="foot-note">改端口会立刻断开所有在线设备并重建监听，手机需要重新获取新地址；本机面板会自动跳到新端口。改回 3085 可恢复默认入口。</div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-device"/></svg></span>
+          <b>在线设备 · 走的哪条路</b>
+          <span class="right">握手时判定</span>
+        </div>
+        <div class="rowlist">${clientRows}</div>
+        <div class="foot-note">「局域网」= 手机和电脑在同一网段；「公网」= 经 Cloudflare 隧道；「本机」= 面板所在机器。隧道已连接不代表手机在用隧道。</div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-net"/></svg></span>
+          <b>候选地址</b>
+          <span class="right">配对时下发</span>
+        </div>
+        <div class="rowlist">${addresses || '<div class="empty">未监听</div>'}</div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-speed"/></svg></span>
+          <b>mDNS 发现</b>
+          <span class="right">实验性 · 默认关闭</span>
+        </div>
+        <div class="rowlist">
+          <div class="row"><span class="ds">服务类型</span><span class="right mono">${esc(mdns.serviceType || '_harness-bridge._tcp')}</span></div>
+          <div class="row"><span class="ds">状态</span><span class="right">${mdnsState}</span></div>
+        </div>
+        <div class="foot-note">用 <span class="mono">dns-sd -B _harness-bridge._tcp</span> 或支持 mDNS 的客户端可以发现网关；配对串/二维码仍是权威入口。${discovery.listening ? `旧入口 3085 仍可发现面板（${esc(discovery.url || '')}）。` : ''}</div>
+        <div class="field">
+          <button class="btn ${network.mdns?.configured ? 'ghost' : 'primary'} sm" data-action="toggle-mdns" data-enabled="${network.mdns?.configured ? '0' : '1'}">${network.mdns?.configured ? '关闭广播' : '开启广播'}</button>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-verified"/></svg></span>
+          <b>公网隧道 · Cloudflare</b>
+          <span class="right">手机端不用装东西</span>
+        </div>
+        <div class="rowlist">${tunnelCard}</div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-net"/></svg></span>
+          <b>手填公网入口</b>
+          <span class="right">${network.effectivePublicUrl && network.effectivePublicUrl !== network.publicUrl ? '当前被隧道覆盖' : '留给 Tailscale / 反代'}</span>
+        </div>
+        <div class="field">
+          <label>wss / ws 地址</label>
+          <input id="publicUrl" type="text" placeholder="wss://example.ts.net/ws/mobile" value="${esc(network.publicUrl || '')}">
+          <button class="btn primary sm" data-action="save-public-url">保存</button>
+        </div>
+        <div class="rowlist" style="margin-top:10px"><div class="row"><span class="mono">${esc(network.publicUrl || '未配置')}</span></div></div>
+        <div class="foot-note">公网必须 wss（Tailscale Serve / 反向代理 + 真实证书）；本机/局域网地址才允许 ws://。隧道在运行时优先于这里的手填值。</div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-speed"/></svg></span>
+          <b>连通性测试</b>
+          <span class="right">只握手，不建会话</span>
+        </div>
+        <div class="field">
+          <button class="btn ghost sm" data-action="probe" data-target="local">测试本机</button>
+          <button class="btn ghost sm" data-action="probe" data-target="lan">测试局域网</button>
+          <button class="btn ghost sm" data-action="probe" data-target="public">测试公网</button>
+        </div>
+        <div class="probe-result" id="probeResult"><div class="foot-note">测试发送一次不带凭据的 WebSocket 握手；401 表示监听正常且鉴权生效，不产生设备或会话。</div></div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-shield"/></svg></span>
+          <b>安全</b>
+          <span class="right">默认最严</span>
+        </div>
+        <div class="rowlist">
+          <div class="row"><span class="ds">管理页只绑 127.0.0.1</span></div>
+          <div class="row"><span class="ds">配对码一次性 · 5 分钟</span></div>
+          <div class="row"><span class="ds">越权与规则变更已审计；配对失败限流待做</span></div>
+        </div>
+      </div>
+    </div>
+  </div>`
+  bindActions($('content'))
+  state.networkSignature = networkSignature(state.status)
+}
+
+function renderDiagnostics() {
+  const diag = state.diag
+  if (!diag) { $('content').innerHTML = '<div class="empty">正在读取诊断…</div>'; return }
+  const services = Object.entries(diag.services || {}).map(([name, ok]) =>
+    `<div class="service ${ok ? '' : 'miss'}"><i></i>${esc(serviceLabel(name))}</div>`).join('')
+  const logLines = (diag.logs || []).slice(-200).map((entry) => {
+    const text = `${when(entry.at)} ${entry.level.padEnd(5)} ${entry.message}`
+    return `<div class="line" data-level="${esc(entry.level)}" data-text="${esc(text.toLowerCase())}">${esc(text)}</div>`
+  }).join('')
+  const levelOptions = ['', 'info', 'warn', 'error'].map((value) =>
+    `<option value="${value}" ${state.logFilters.level === value ? 'selected' : ''}>${value || '全部级别'}</option>`).join('')
+  $('content').innerHTML = `<div class="two-col">
+    <div>
+      <div class="card">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-diag"/></svg></span>
+          <b>版本</b>
+          <span class="right">只读</span>
+        </div>
+        <div class="rowlist">
+          <div class="row"><span class="ds">DSH</span><span class="right mono">${esc(diag.versions?.dsh)}</span></div>
+          <div class="row"><span class="ds">bridge</span><span class="right mono">${esc(diag.versions?.bridge)}</span></div>
+          <div class="row"><span class="ds">protocol</span><span class="right mono">${esc(diag.versions?.protocol)} / hb1</span></div>
+          <div class="row"><span class="ds">session format</span><span class="right mono">${esc(diag.versions?.sessionFormat)}</span></div>
+          <div class="row"><span class="ds">node</span><span class="right mono">${esc(diag.describe?.node)}</span></div>
+          <div class="row"><span class="ds">OS</span><span class="right mono">${esc(diag.describe?.platform)} ${esc(diag.describe?.arch)}</span></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-verified"/></svg></span>
+          <b>宿主服务</b>
+          <span class="right">缺失会置灰</span>
+        </div>
+        <div class="service-grid">${services}</div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-split"/></svg></span>
+          <b>协议帧率</b>
+          <span class="right">协议帧 / 秒，非带宽</span>
+        </div>
+        <div class="speed-pair">
+          <div class="speed-mini">
+            <span class="sm-head"><svg class="glyph" width="15" height="15" viewBox="0 0 16 16"><use href="#i-up"/></svg>发往手机</span>
+            <span class="sm-fig"><b>${formatRate(rateOf('out'))}</b><span>帧/s</span></span>
+            <span class="sm-sub">峰值 ${formatRate(peakOf('out'))} · 累计 ${(diag.counters?.framesOut || 0).toLocaleString('en-US')}</span>
+            ${sparkline(state.rates.out, 'spark-2')}
+          </div>
+          <div class="speed-mini">
+            <span class="sm-head"><svg class="glyph on" width="15" height="15" viewBox="0 0 16 16"><use href="#i-down"/></svg>来自手机</span>
+            <span class="sm-fig"><b>${formatRate(rateOf('in'))}</b><span>帧/s</span></span>
+            <span class="sm-sub">峰值 ${formatRate(peakOf('in'))} · 累计 ${(diag.counters?.framesIn || 0).toLocaleString('en-US')}</span>
+            ${sparkline(state.rates.in, 'spark-1')}
+          </div>
+        </div>
+        <div class="foot-note">网关只按帧计数，不统计字节；这里不是带宽。想看真实流量见「监控」。</div>
+      </div>
+      <div class="field" style="margin-top:16px"><button class="btn ghost sm" data-action="export-diagnostics">导出诊断包</button><span class="foot-note" style="margin:0">已脱敏，不含 token / 密钥 / 命令正文。</span></div>
+    </div>
+    <div>
+      <div class="card">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-speed"/></svg></span>
+          <b>连接与计数</b>
+          <span class="right">实时</span>
+        </div>
+        <div class="rowlist">
+          <div class="row"><span class="ds">在线连接</span><span class="right mono">${diag.clients?.length || 0}</span></div>
+          <div class="row"><span class="ds">连接次数</span><span class="right mono">${diag.counters?.connections || 0}</span></div>
+          <div class="row"><span class="ds">越权拒绝</span><span class="right mono">${diag.counters?.scopeDenied || 0}</span></div>
+          <div class="row"><span class="ds">错误</span><span class="right mono">${diag.counters?.errors || 0}</span></div>
+          <div class="row"><span class="ds">通知未读</span><span class="right mono">${diag.notifications?.unread || 0}</span></div>
+          <div class="row"><span class="ds">下载会话</span><span class="right mono">${diag.downloads || 0}</span></div>
+        </div>
+        <div class="foot-note">计数为网关自启动以来的累计值。</div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-diag"/></svg></span>
+          <b>日志</b>
+          <span class="right">尾随 ${Math.min(200, diag.logs?.length || 0)} 行</span>
+        </div>
+        <div class="filters">
+          <select id="logLevel" aria-label="日志级别">${levelOptions}</select>
+          <input id="logQuery" type="text" placeholder="搜索日志" value="${esc(state.logFilters.q)}" aria-label="搜索日志">
+          <button class="btn ghost sm" data-action="copy-logs">复制</button>
+          <button class="btn ghost sm" data-action="export-logs">下载</button>
+        </div>
+        <div class="log" id="diagLog">${logLines || '还没有日志'}</div>
+        <div class="foot-note">日志已脱敏；不显示 token / API Key / 命令正文。下载按当前级别与搜索词。</div>
+      </div>
+    </div>
+  </div>`
+  bindActions($('content'))
+  bindLogFilters()
+}
+
+function bindLogFilters() {
+  const level = document.getElementById('logLevel')
+  const query = document.getElementById('logQuery')
+  if (!level || !query) return
+  const apply = () => {
+    state.logFilters = { level: level.value, q: query.value }
+    const needle = query.value.trim().toLowerCase()
+    $('content').querySelectorAll('#diagLog .line').forEach((line) => {
+      const matchLevel = level.value.length === 0 || line.dataset.level === level.value
+      const matchText = needle.length === 0 || (line.dataset.text || '').includes(needle)
+      line.classList.toggle('hidden', !(matchLevel && matchText))
+    })
+  }
+  level.addEventListener('change', apply)
+  query.addEventListener('input', apply)
+  apply()
+}
+
+/* ---------- monitor ---------- */
+/* Bytes, kilobytes and the rest. `top` on macOS reports memory as a footprint
+   that is roughly an order of magnitude above RSS, so a "512 MB" process here
+   can be 2 GB in the activity monitor's own accounting. */
+function bytes(value) {
+  const n = Number(value)
+  if (!Number.isFinite(n) || n < 0) return '—'
+  if (n >= 1024 ** 4) return `${(n / 1024 ** 4).toFixed(1)} TB`
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`
+  if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(0)} MB`
+  if (n >= 1024) return `${(n / 1024).toFixed(0)} KB`
+  return `${Math.round(n)} B`
+}
+
+function rateBytes(value) {
+  const n = Number(value)
+  if (!Number.isFinite(n) || n <= 0) return '0 B/s'
+  if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(1)} MB/s`
+  if (n >= 1024) return `${(n / 1024).toFixed(0)} KB/s`
+  return `${Math.round(n)} B/s`
+}
+
+/**
+ * A 0..1 fill with the one colour that means "this is high". A full battery is
+ * the opposite of a warning, so callers that fill a bar with "good news" pass
+ * `invert` to score what is left rather than what is there.
+ */
+function meterTone(ratio, invert = false) {
+  if (!Number.isFinite(ratio)) return ''
+  if (invert) {
+    if (ratio <= 0.1) return 'danger'
+    if (ratio <= 0.25) return 'warn'
+    return ''
+  }
+  if (ratio >= 0.9) return 'danger'
+  if (ratio >= 0.75) return 'warn'
+  return ''
+}
+
+/**
+ * A filled area chart from a metric series. Unlike the frame-rate sparkline this
+ * is a real time axis, so it gets its own line and a zero baseline.
+ */
+function areaChart(values, tone = 'primary') {
+  const points = (values || []).filter((value) => Number.isFinite(value))
+  if (points.length < 2) return '<div class="chart-empty">正在采样…</div>'
+  const width = 100
+  const height = 44
+  const max = Math.max(...points, 0.0001)
+  const step = width / (points.length - 1)
+  const coords = points.map((value, index) => [
+    index * step,
+    height - (value / max) * (height - 4) - 2
+  ])
+  const line = coords
+    .map((point, index) => `${index === 0 ? 'M' : 'L'}${point[0].toFixed(2)} ${point[1].toFixed(2)}`)
+    .join(' ')
+  const area = `${line} L${width} ${height} L0 ${height} Z`
+  const stroke = tone === 'primary' ? 'var(--primary)' : tone === 'tunnel' ? 'var(--tunnel)' : 'var(--warn)'
+  const fill = tone === 'primary' ? 'var(--primary-soft)' : tone === 'tunnel' ? 'var(--tunnel-soft)' : 'var(--warn-soft)'
+  return `<svg class="chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="趋势">
+    <path d="${area}" fill="${fill}" opacity=".55"></path>
+    <path d="${line}" fill="none" stroke="${stroke}" stroke-width="1.2" vector-effect="non-scaling-stroke"></path>
+  </svg>`
+}
+
+function metricCard({ label, glyph, note, figure, unit, ratio, invert = false, chart, foot }) {
+  return `<section class="card metric">
+    <div class="cardhead">
+      <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#${glyph}"/></svg></span>
+      <b>${esc(label)}</b>
+      <span class="right">${esc(note)}</span>
+    </div>
+    <div class="metric-row"><span class="mv">${esc(figure)}</span><span class="mu">${esc(unit)}</span></div>
+    ${Number.isFinite(ratio)
+      ? `<div class="meter"><i class="${meterTone(ratio, invert)}" style="width:${Math.min(100, Math.max(0, ratio * 100)).toFixed(1)}%"></i></div>`
+      : ''}
+    ${chart || ''}
+    ${foot ? `<div class="foot-note">${foot}</div>` : ''}
+  </section>`
+}
+
+async function loadMonitor() {
+  if (state.monitor === null) {
+    $('content').innerHTML = '<div class="empty">正在读取本机指标…</div>'
+  }
+  try {
+    state.monitor = await api(`/api/metrics?range=${encodeURIComponent(state.monitorRange)}`)
+    if (state.active === 'monitor') renderMonitor()
+  } catch (error) {
+    showNotice(`读取指标失败：${error.message}`)
+  }
+}
+
+function renderMonitor() {
+  const m = state.monitor
+  if (!m) { $('content').innerHTML = '<div class="empty">正在读取本机指标…</div>'; return }
+  const series = m.series || {}
+  const cpu = m.cpu || {}
+  const memory = m.memory || {}
+  const net = m.network || {}
+  const disk = m.disk || {}
+  const battery = m.battery || {}
+  const processes = m.processes?.memory || []
+
+  // The sampler reports percentages (0-100); the meters want 0..1.
+  const cpuRatio = Number.isFinite(Number(cpu.usagePct)) ? Number(cpu.usagePct) / 100 : Number.NaN
+  const memRatio = Number.isFinite(Number(memory.usedPct)) ? Number(memory.usedPct) / 100 : Number.NaN
+  const batteryRatio = battery.present === true && Number.isFinite(Number(battery.percent))
+    ? Number(battery.percent) / 100
+    : Number.NaN
+
+  const batteryCard = battery.present === true
+    ? metricCard({
+        label: '电源',
+        glyph: 'i-cap',
+        note: battery.charging === true ? '充电中' : '电池',
+        figure: Number.isFinite(batteryRatio) ? `${Math.round(batteryRatio * 100)}` : '—',
+        unit: '%',
+        ratio: batteryRatio,
+        // A full battery is good news; only a low one is worth colouring.
+        invert: true,
+        foot: battery.healthPct > 0 ? `循环 ${battery.cycles ?? '—'} 次 · 健康度 ${battery.healthPct}%` : ''
+      })
+    : metricCard({
+        label: '电源',
+        glyph: 'i-cap',
+        note: '这台机器没有电池',
+        figure: '—',
+        unit: '',
+        foot: ''
+      })
+
+  $('content').innerHTML = `
+    <div class="two-col mon">
+      <div>
+      <div class="tiles">
+      ${metricCard({
+        label: 'CPU',
+        glyph: 'i-speed',
+        note: `${cpu.coreCount || 0} 核 · 负载 ${cpu.load1 ?? '—'}`,
+        figure: Number.isFinite(Number(cpu.usagePct)) ? Number(cpu.usagePct).toFixed(1) : '—',
+        unit: '%',
+        ratio: cpuRatio,
+        chart: areaChart(series.cpu, 'primary')
+      })}
+      ${metricCard({
+        label: '内存',
+        glyph: 'i-layers',
+        note: 'footprint 口径',
+        figure: bytes(memory.usedBytes),
+        unit: Number(memory.totalBytes) > 0 ? `/ ${bytes(memory.totalBytes)}` : '',
+        ratio: memRatio,
+        chart: areaChart(series.memory, 'primary'),
+        foot: `应用 ${bytes(memory.appBytes)} · 缓存 ${bytes(memory.cachedBytes)} · 空闲 ${bytes(memory.freeBytes)}`
+      })}
+      ${metricCard({
+        label: '磁盘',
+        glyph: 'i-layers',
+        note: disk.path ? esc(disk.path) : '实时',
+        figure: rateBytes(disk.readBytesPerSec),
+        unit: '读',
+        ratio: Number.isFinite(Number(disk.usedPct)) ? Number(disk.usedPct) / 100 : null,
+        foot: `已用 ${Number(disk.usedPct) || 0}% · 可用 ${bytes(disk.freeBytes)}`
+      })}
+      ${metricCard({
+        label: '网络',
+        glyph: 'i-net',
+        note: net.iface ? esc(net.iface) : '实时',
+        figure: rateBytes(net.downBytesPerSec),
+        unit: '下行',
+        ratio: null,
+        chart: areaChart(series.netDown, 'tunnel'),
+        foot: `↑ ${rateBytes(net.upBytesPerSec)} · 累计 ↓ ${bytes(net.receivedBytes)}`
+      })}
+      </div>
+
+      <div style="margin-top:16px">${batteryCard}</div>
+      </div>
+
+      <div>
+      <section class="card metric">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-conn"/></svg></span>
+          <b>这台机器</b>
+          <span class="right">${esc(m.system?.platform ?? '')} ${esc(m.system?.arch ?? '')}</span>
+        </div>
+        <div class="rowlist">
+          <div class="row"><span class="ds">主机名</span><span class="right truncate">${esc(m.system?.hostname || '—')}</span></div>
+          <div class="row"><span class="ds">CPU 型号</span><span class="right truncate">${esc(m.system?.cpuModel || '—')}</span></div>
+          <div class="row"><span class="ds">系统运行</span><span class="right mono">${clock(Number(m.system?.uptimeSeconds || 0) * 1000)}</span></div>
+          <div class="row"><span class="ds">负载</span><span class="right mono">${esc(cpu.load1 ?? '—')} / ${esc(cpu.load5 ?? '—')} / ${esc(cpu.load15 ?? '—')}</span></div>
+        </div>
+      </section>
+
+      <section class="card" style="margin-top:16px">
+        <div class="cardhead">
+          <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-layers"/></svg></span>
+          <b>进程 · 按内存</b>
+          <span class="right">top MEM 口径，非 RSS</span>
+        </div>
+        ${processes.length === 0
+          ? '<div class="empty">还没有进程读数，第一次采样后出现。</div>'
+          : `<div class="tablewrap scroll-y" style="max-height:238px"><table class="grid-table">
+            <thead><tr><th>进程</th><th>内存</th><th>占比</th></tr></thead>
+            <tbody>${processes.map((row) => `<tr>
+              <td><span class="truncate">${esc(row.name || '—')}</span></td>
+              <td class="num">${esc(bytes(row.bytes))}</td>
+              <td class="num">${m.processes?.memoryTotal > 0
+                ? `${((row.bytes / m.processes.memoryTotal) * 100).toFixed(1)}%`
+                : '—'}</td>
+            </tr>`).join('')}</tbody>
+          </table></div>`}
+        <div class="foot-note">macOS 的 top 报的是 footprint，和活动监视器一个口径，比 RSS 高一个数量级。这里与它保持一致。</div>
+      </section>
+      </div>
+    </div>
+  `
+  bindActions($('content'))
+}
+
+/* ---------- usage ---------- */
+/** Compact token counts: 1.27M reads faster than 1,271,904. */
+function tokens(value) {
+  const n = Number(value)
+  if (!Number.isFinite(n) || n <= 0) return '—'
+  if (n >= 1e8) return `${(n / 1e8).toFixed(2)}亿`
+  if (n >= 1e4) return `${(n / 1e4).toFixed(1)}万`
+  return n.toLocaleString('en-US')
+}
+
+async function loadUsage(refresh = false) {
+  if (state.usage === null) {
+    $('content').innerHTML = '<div class="empty">正在扫描会话日志…</div>'
+  }
+  try {
+    state.usage = await api(`/api/usage?${refresh ? 'refresh=1&' : ''}since=${state.usageSince}`)
+    if (state.active === 'usage') renderUsage()
+  } catch (error) {
+    showNotice(`读取用量失败：${error.message}`)
+  }
+}
+
+function renderUsage() {
+  const u = state.usage
+  if (!u) { $('content').innerHTML = '<div class="empty">正在扫描会话日志…</div>'; return }
+
+  /* `foldSessionUsage` keys rows by session id. Join the host's summaries for
+     a title, and fall back to the id prefix so a host that cannot list
+     sessions still produces a usable table rather than a blank page. */
+  const titles = new Map()
+  for (const session of u.sessions || []) {
+    if (session && typeof session.sessionId === 'string') titles.set(session.sessionId, session.title || '')
+  }
+  const perSession = new Map()
+  for (const entry of u.entries || []) {
+    const id = String(entry.sessionId ?? '')
+    if (id.length === 0) continue
+    let row = perSession.get(id)
+    if (row === undefined) {
+      row = { sessionId: id, title: titles.get(id) || `会话 ${id.slice(0, 6)}`, turns: 0, input: 0, output: 0, cacheRead: 0, model: '', at: 0 }
+      perSession.set(id, row)
+    }
+    if (entry.role === 'user') { row.turns += 1; continue }
+    row.turns += 1
+    if (typeof entry.model === 'string' && entry.model.length > 0) row.model = entry.model
+    row.input += Number(entry.inputTokens) || 0
+    row.output += Number(entry.outputTokens) || 0
+    row.cacheRead += Number(entry.cacheReadTokens) || 0
+    row.at = Math.max(row.at, Number(entry.at) || 0)
+  }
+  const rows = [...perSession.values()].sort((a, b) => b.at - a.at)
+  const totals = rows.reduce((acc, row) => ({
+    input: acc.input + row.input,
+    output: acc.output + row.output,
+    cacheRead: acc.cacheRead + row.cacheRead,
+    turns: acc.turns + row.turns
+  }), { input: 0, output: 0, cacheRead: 0, turns: 0 })
+
+  const tiles = [
+    { label: '会话', value: String(rows.length), sub: u.complete === true ? '扫描完成' : `${u.pendingSessions || 0} 个待续扫` },
+    { label: '输入 token', value: tokens(totals.input), sub: `缓存命中 ${tokens(totals.cacheRead)}` },
+    { label: '输出 token', value: tokens(totals.output), sub: `${totals.turns} 条消息` },
+    { label: '耗时', value: `${(Number(u.elapsedMs) / 1000).toFixed(1)}s`, sub: `${u.scannedSessions || 0}/${u.sessionsTotal || 0} 个会话已读` }
+  ].map((tile) => `<div class="tile">
+      <span class="tl">${esc(tile.label)}</span>
+      <span class="tv" style="font-size:26px">${esc(tile.value)}</span>
+      <span class="ts">${esc(tile.sub)}</span>
+    </div>`).join('')
+
+  $('content').innerHTML = `
+    <div class="tiles">${tiles}</div>
+    <section class="card">
+      <div class="cardhead">
+        <span class="glyph"><svg width="17" height="17" viewBox="0 0 16 16"><use href="#i-conn"/></svg></span>
+        <b>按会话</b>
+        <span class="right">${u.complete === true ? '扫描完成' : '预算用尽，其余下次续扫'}</span>
+      </div>
+      ${rows.length === 0
+        ? '<div class="empty">这段时间没有可聚合的用量。</div>'
+        : `<div class="tablewrap scroll-y"><table class="grid-table">
+            <thead><tr><th>会话</th><th>模型</th><th>消息</th><th>输入</th><th>缓存</th><th>输出</th><th>最后活动</th></tr></thead>
+            <tbody>${rows.slice(0, 50).map((row) => `<tr>
+              <td title="${esc(row.title)}"><span class="truncate">${esc(row.title)}</span></td>
+              <td class="muted"><span class="truncate">${esc(row.model || '—')}</span></td>
+              <td class="num">${row.turns}</td>
+              <td class="num">${tokens(row.input)}</td>
+              <td class="num">${tokens(row.cacheRead)}</td>
+              <td class="num">${tokens(row.output)}</td>
+              <td class="mono">${row.at > 0 ? when(row.at) : '—'}</td>
+            </tr>`).join('')}</tbody>
+          </table></div>`}
+      ${u.unreadableSessions > 0
+        ? `<div class="adv" style="margin-top:12px">
+            <svg width="16" height="16" viewBox="0 0 16 16" style="flex:none;margin-top:1px"><use href="#i-alert"/></svg>
+            <span>${u.unreadableSessions} 个会话的日志读不了（旧版格式），它们的用量不在上面的合计里。</span>
+          </div>`
+        : ''}
+      <div class="foot-note" style="margin-top:12px">
+        用量只在本机聚合，不上传。子代理会话已折算进父会话。缓存命中单列，因为长对话里它通常是账单的多数。
+      </div>
+      <div class="field" style="margin-top:12px">
+        <button class="btn ghost sm" data-action="usage-refresh">重新扫描</button>
+        <button class="btn ghost sm" data-action="usage-all">看全部时间</button>
+      </div>
+    </section>
+  `
+  bindActions($('content'))
+}
+
+function visibleLogText() {
+  return [...document.querySelectorAll('#diagLog .line:not(.hidden)')].map((line) => line.textContent).join('\n')
+}
+
+function bindActions(root) {
+  root.querySelectorAll('[data-stop]').forEach((element) => {
+    element.addEventListener('click', (event) => event.stopPropagation())
+  })
+  root.querySelectorAll('[data-action]').forEach((button) => {
+    button.addEventListener('click', () => runAction(button.dataset.action, button))
+  })
+  root.querySelectorAll('[data-copy]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(button.dataset.copy || '')
+        toast('已复制')
+      } catch { toast('复制失败，请手动选择') }
+    })
+  })
+  root.querySelectorAll('[data-tab-link]').forEach((element) => {
+    element.addEventListener('click', () => setTab(element.dataset.tabLink))
+  })
+  root.querySelectorAll('[data-audit-q]').forEach((element) => {
+    element.addEventListener('click', () => {
+      state.auditFilters = { action: '', result: '', q: element.dataset.auditQ || '', range: '7d' }
+      setTab('security')
+    })
+  })
+  /* The gateway mode lives on its own attribute: `data-mode` also names the
+     approval mode, and one element carrying both used to fire two requests. */
+  root.querySelectorAll('[data-gw-mode]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const next = button.dataset.gwMode
+      const online = state.status?.clients?.length || 0
+      if (next === 'disabled' && online > 0) {
+        const ok = await openConfirm({
+          title: '关闭网关',
+          body: `${online} 台在线设备会立刻断开，手机需要重新获取地址才能再连。`,
+          confirmLabel: '关闭网关',
+          tone: 'danger'
+        })
+        if (!ok) return
+      }
+      try {
+        await api('/api/mode', { method: 'POST', body: JSON.stringify({ mode: next }) })
+        toast(next === 'disabled' ? '网关已关闭' : '模式已更新')
+        await refresh()
+        if (state.active !== 'overview') setTab(state.active)
+      } catch (error) { toast(error.message) }
+    })
+  })
+}
+
+/** Newly enabling an execution/admin scope must be an explicit decision. */
+/**
+ * A styled yes/no modal, so the panel asks in one voice. The browser's native
+ * dialog used for four of the five destructive actions was a different window
+ * in the same app: different chrome, no theme, and it blocked the renderer
+ * instead of participating in the page.
+ *
+ * Resolves true/false. `tone: 'danger'` marks the confirming button red. The
+ * device-scope editor also renders into `#modal`, so the previous markup is
+ * saved and restored when the question is dismissed — otherwise asking "are
+ * you sure?" would silently close the editor the answer applies to.
+ */
+function openConfirm({ title, body, confirmLabel, tone = 'primary' }) {
+  return new Promise((resolve) => {
+    const previous = $('modal').innerHTML
+    let done = false
+    const settle = (value) => {
+      if (done) return
+      done = true
+      state.confirmDanger = null
+      $('modal').innerHTML = previous
+      if (previous.length > 0) bindActions($('modal'))
+      resolve(value)
+    }
+    state.confirmDanger = { settle }
+    $('modal').innerHTML = `<div class="modal-backdrop" data-confirm-cancel="1">
+      <div class="modal-card" data-stop="1">
+        <h3>${esc(title)}</h3>
+        <div class="sub">${esc(body)}</div>
+        <div class="actions">
+          <button class="btn ghost" data-confirm-cancel="1">取消</button>
+          <button class="btn ${tone}" data-confirm-ok="1">${esc(confirmLabel)}</button>
+        </div>
+      </div>
+    </div>`
+    $('modal').querySelectorAll('[data-confirm-cancel]').forEach((el) => {
+      el.addEventListener('click', () => settle(false))
+    })
+    $('modal').querySelector('[data-confirm-ok]')?.addEventListener('click', () => settle(true))
+    $('modal').querySelector('[data-confirm-ok]')?.focus()
+  })
+}
+
+/**
+ * Granting `run.terminal` or `control.write` lets a device drive the machine,
+ * so it gets the same confirmation as revoking one. Returns true when the
+ * change is safe to make without asking.
+ */
+function riskyScopeNames(before, after) {
+  return after.filter((scope) => !before.includes(scope)
+    && (scope === 'run.terminal' || scope === 'control.write'))
+}
+
+async function confirmRiskyScopes(before, after) {
+  const newly = riskyScopeNames(before, after)
+  if (newly.length === 0) return true
+  return openConfirm({
+    title: '即将开启高危能力',
+    body: `${newly.join('、')}：持有该权限的设备可以在你的电脑上执行命令或管理主机。`,
+    confirmLabel: '仍然开启',
+    tone: 'danger'
+  })
+}
+
+async function runProbe(target) {
+  const area = $('probeResult')
+  if (!area) return
+  area.innerHTML = '<div class="foot-note">测试中…</div>'
+  try {
+    const result = await api('/api/diagnostics/probe', {
+      method: 'POST',
+      body: JSON.stringify({ target })
+    })
+    if (result.error) {
+      area.innerHTML = `<div class="row"><span class="ds">${esc(result.error)}</span></div>`
+      return
+    }
+    area.innerHTML = (result.results || []).map((entry) => `<div class="row">
+      <span class="mono">${esc(entry.url)}</span>
+      <span class="right">${entry.ok ? `✓ ${entry.latencyMs} ms` : `✗ ${esc(entry.error || `HTTP ${entry.status || '?'}`)}`}</span>
+    </div>`).join('')
+  } catch (error) {
+    area.innerHTML = `<div class="row"><span class="ds">${esc(error.message)}</span></div>`
+  }
+}
+
+async function runAction(action, button) {
+  try {
+    if (action === 'refresh') { await refresh(); if (!state.offline && state.active !== 'overview') setTab(state.active); if (!state.offline) toast('已刷新') }
+    if (action === 'goto-pair') { setTab('pairing') }
+    if (action === 'usage-refresh') { await loadUsage(true); return }
+    if (action === 'usage-all') { state.usageSince = 0; await loadUsage(true); return }
+    if (action === 'generate-pair' || action === 'new-pair') {
+      const scopes = checkedScopes($('content'))
+      const deviceName = document.getElementById('pairDeviceName')?.value || ''
+      button.disabled = true
+      const result = await api('/api/pairing', { method: 'POST', body: JSON.stringify({ scopes, deviceName }) })
+      state.pairing = result
+      renderPairing()
+      toast('配对码已生成')
+    }
+    if (action === 'revoke') {
+      const id = button.dataset.id
+      const device = state.devices.find((entry) => entry.id === id)
+      const name = device?.name || '这台设备'
+      const online = (state.status?.clients || []).some((entry) => entry.deviceId === id)
+      const ok = await openConfirm({
+        title: `吊销 ${name}`,
+        body: `${online ? '它现在在线，会立即被断开。' : '它下次连接时会发现凭据已失效。'}旧 token 立刻作废，要重新配对才能再连。此操作写审计。`,
+        confirmLabel: '吊销',
+        tone: 'danger'
+      })
+      if (!ok) return
+      await api(`/api/devices/${encodeURIComponent(id)}/revoke`, { method: 'POST', body: '{}' })
+      toast(`${name} 已吊销`)
+      await refresh()
+      if (state.active === 'devices') await setTab('devices')
+    }
+    if (action === 'save-scopes') {
+      const scopes = checkedScopes($('content'))
+      if (!(await confirmRiskyScopes(state.caps?.defaultScopes || [], scopes))) return
+      await api('/api/capabilities', { method: 'POST', body: JSON.stringify({ defaultScopes: scopes }) })
+      toast('默认授予已保存')
+      state.caps = null
+      await refresh()
+      if (state.active === 'capabilities') await setTab('capabilities')
+    }
+    if (action === 'edit-scopes') {
+      state.deviceEdit = state.devices.find((device) => device.id === button.dataset.id) || null
+      if (state.caps === null) state.caps = await api('/api/capabilities')
+      renderDeviceEditor()
+    }
+    if (action === 'close-modal') {
+      // A pending yes/no owns the modal too; settle it as "no" first so the
+      // handler awaiting it resumes instead of hanging forever.
+      const pending = state.confirmDanger
+      state.deviceEdit = null
+      if (pending && typeof pending.settle === 'function') pending.settle(false)
+      state.confirmDanger = null
+      $('modal').innerHTML = ''
+    }
+    if (action === 'save-device-scopes') {
+      const device = state.deviceEdit
+      if (!device) return
+      const scopes = checkedScopes($('modal'))
+      if (!(await confirmRiskyScopes(device.scopes, scopes))) return
+      await api(`/api/devices/${encodeURIComponent(device.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ scopes })
+      })
+      state.deviceEdit = null
+      $('modal').innerHTML = ''
+      toast('设备权限已更新')
+      await refresh()
+      if (state.active === 'devices') renderDevices()
+    }
+    if (action === 'add-rule') {
+      const name = document.getElementById('ruleName')?.value || ''
+      const tool = document.getElementById('ruleTool')?.value || ''
+      if (tool.trim().length === 0) { toast('请填写工具名'); return }
+      await api('/api/rules', { method: 'POST', body: JSON.stringify({ name, tool }) })
+      toast('规则已添加')
+      await loadSecurity()
+    }
+    if (action === 'delete-rule') {
+      await api(`/api/rules/${encodeURIComponent(button.dataset.id)}`, { method: 'DELETE' })
+      toast('规则已撤销')
+      await loadSecurity()
+    }
+    if (action === 'apply-audit') {
+      state.auditFilters = {
+        action: document.getElementById('auditAction')?.value || '',
+        result: document.getElementById('auditResult')?.value || '',
+        q: document.getElementById('auditQuery')?.value || '',
+        range: document.getElementById('auditRange')?.value || '7d'
+      }
+      await loadSecurity()
+    }
+    if (action === 'export-audit') {
+      window.location.assign(`/api/audit/export?${auditQuery(false).toString()}`)
+      toast('正在导出审计')
+    }
+    if (action === 'export-logs') {
+      const query = new URLSearchParams()
+      if (state.logFilters.level) query.set('level', state.logFilters.level)
+      if (state.logFilters.q.trim()) query.set('q', state.logFilters.q.trim())
+      window.location.assign(`/api/logs/export?${query.toString()}`)
+      toast('正在下载日志')
+    }
+    if (action === 'export-diagnostics') {
+      window.location.assign('/api/diagnostics/export')
+      toast('正在导出诊断包')
+    }
+    if (action === 'copy-logs') {
+      try {
+        await navigator.clipboard.writeText(visibleLogText())
+        toast('日志已复制')
+      } catch { toast('复制失败，请手动选择') }
+    }
+    if (action === 'probe') {
+      await runProbe(button.dataset.target || 'local')
+    }
+    if (action === 'approve-command' || action === 'deny-command') {
+      const id = button.dataset.id
+      await api(`/api/approvals/${encodeURIComponent(id)}/${action === 'approve-command' ? 'approve' : 'deny'}`, {
+        method: 'POST',
+        body: '{}'
+      })
+      toast(action === 'approve-command' ? '已允许，命令开始执行' : '已拒绝，命令未执行')
+      await refresh()
+      if (state.active === 'overview') renderOverview()
+    }
+    if (action === 'set-approval-mode') {
+      const mode = button.dataset.mode
+      await api('/api/approval-mode', { method: 'POST', body: JSON.stringify({ mode }) })
+      toast(mode === 'desktop' ? '已开启桌面逐条批准' : '已切回 confirm 模式')
+      await refresh()
+      if (state.active === 'security') await loadSecurity()
+    }
+    if (action === 'toggle-approval-mode') {
+      const mode = button.dataset.mode
+      await api('/api/approval-mode', { method: 'POST', body: JSON.stringify({ mode }) })
+      toast(mode === 'desktop' ? '已开启桌面逐条批准' : '已切回 confirm 模式')
+      await refresh()
+      if (state.active === 'overview') renderOverview()
+    }
+    if (action === 'toggle-mdns') {
+      const enabled = button.dataset.enabled === '1'
+      const result = await api('/api/network/mdns', { method: 'POST', body: JSON.stringify({ enabled }) })
+      toast(enabled
+        ? (result.mdns?.listening ? 'mDNS 广播已开启' : `已启用，但监听失败：${result.mdns?.error || '未知原因'}`)
+        : 'mDNS 广播已关闭')
+      state.network = await api('/api/network')
+      await refresh()
+      if (state.active === 'overview') renderOverview()
+      if (state.active === 'network') renderNetwork()
+    }
+    if (action === 'save-public-url') {
+      const publicUrl = document.getElementById('publicUrl')?.value || ''
+      const result = await api('/api/network/public-url', { method: 'POST', body: JSON.stringify({ publicUrl }) })
+      toast(result.publicUrl ? '公网入口已保存' : '公网入口已清空')
+      state.network = await api('/api/network')
+      await refresh()
+      if (state.active === 'network') renderNetwork()
+    }
+    if (action === 'tunnel-save') {
+      const mode = document.getElementById('tunnelMode')?.value || 'quick'
+      const hostname = document.getElementById('tunnelHostname')?.value || ''
+      const token = document.getElementById('tunnelToken')?.value || ''
+      if (mode === 'named' && !hostname.trim()) { toast('命名隧道需要填公网域名'); return }
+      const result = await api('/api/network/tunnel', {
+        method: 'POST',
+        body: JSON.stringify({ mode, hostname, token })
+      })
+      toast(`隧道设置已保存 · ${tunnelToast(result.tunnel)}`)
+      await watchTunnel()
+    }
+    if (action === 'tunnel-clear-token') {
+      const ok = await openConfirm({
+        title: '清除 tunnel token',
+        body: '命名隧道将无法启动，需要重新填写 token 才能恢复。',
+        confirmLabel: '清除',
+        tone: 'danger'
+      })
+      if (!ok) return
+      const result = await api('/api/network/tunnel', { method: 'POST', body: JSON.stringify({ clearToken: true }) })
+      toast(tunnelToast(result.tunnel))
+      state.network = await api('/api/network')
+      if (state.active === 'network') renderNetwork()
+    }
+    if (action === 'tunnel-toggle') {
+      const enabled = button.dataset.enabled === '1'
+      button.disabled = true
+      const result = await api('/api/network/tunnel', { method: 'POST', body: JSON.stringify({ enabled }) })
+      toast(enabled ? `正在建立隧道 · ${tunnelToast(result.tunnel)}` : '隧道已停止')
+      await watchTunnel()
+    }
+    if (action === 'tunnel-restart') {
+      button.disabled = true
+      const result = await api('/api/network/tunnel/restart', { method: 'POST', body: '{}' })
+      toast(`正在重启隧道 · ${tunnelToast(result.tunnel)}`)
+      await watchTunnel()
+    }
+    if (action === 'save-network') {
+      const bind = document.getElementById('netBind')?.value || 'lan'
+      const port = Number(document.getElementById('netPort')?.value)
+      if (!Number.isInteger(port) || port < 1 || port > 65535) { toast('端口必须是 1–65535 的整数'); return }
+      const online = state.status?.clients?.length || 0
+      const where = `${bind === 'lan' ? '所有网卡' : '仅本机'}:${port}`
+      const moving = state.network && (state.network.lanEnabled !== (bind === 'lan') || Number(state.network.port) !== port)
+      if (moving) {
+        const ok = await openConfirm({
+          title: '改绑定与端口',
+          body: `网关会改到 ${where}${online > 0 ? `，${online} 台在线设备会断开` : ''}。改动端口后，手机要重新获取地址。`,
+          confirmLabel: '保存并重启监听',
+          tone: 'danger'
+        })
+        if (!ok) return
+      }
+      button.disabled = true
+      const result = await api('/api/network', {
+        method: 'POST',
+        body: JSON.stringify({
+          lanEnabled: bind === 'lan',
+          lanHost: bind === 'lan' ? '0.0.0.0' : '127.0.0.1',
+          lanPort: port,
+          confirm: true
+        })
+      })
+      toast('监听已更新，正在跳转到新地址…')
+      $('content').innerHTML = `<div class="card">
+        <div class="cardhead"><b>正在切换监听</b><span class="right">${esc(result.panelUrl)}</span></div>
+        <div class="rowlist">
+          <div class="row"><span class="ds">新面板地址</span><span class="right mono">${esc(result.panelUrl)}</span></div>
+          <div class="row"><span class="ds">如果页面没有自动跳转，点击打开。</span><a class="btn ghost sm" href="${esc(result.panelUrl)}">打开面板</a></div>
+        </div>
+        <div class="foot-note">手机端需要重新获取新地址（重新配对或手动输入）；旧端口 ${esc(state.network?.port || '')} 将不再监听。</div>
+      </div>`
+      setTimeout(() => { window.location.assign(result.panelUrl) }, Math.max(500, Number(result.appliesInMs) || 1500))
+    }
+    if (action === 'revoke-all') {
+      openDangerConfirm({
+        title: '吊销所有设备',
+        body: '所有已配对设备会立即断开，旧 token 全部失效，需要重新配对。此操作写审计且不能撤销。',
+        keyword: 'REVOKE',
+        action: 'revoke-all',
+        confirmLabel: '吊销所有设备'
+      })
+    }
+    if (action === 'reset-identity') {
+      openDangerConfirm({
+        title: '重置网关身份',
+        body: '会更换 gatewayId 并吊销全部设备；未使用的配对码同时失效。此操作写审计且不能撤销。',
+        keyword: 'RESET',
+        action: 'reset-identity',
+        confirmLabel: '重置网关身份'
+      })
+    }
+    if (action === 'run-danger') {
+      const pending = state.confirmDanger
+      const input = document.getElementById('confirmKeyword')
+      if (!pending || !input || input.value.trim() !== pending.keyword) return
+      if (pending.action === 'revoke-all') {
+        const result = await api('/api/devices/revoke-all', {
+          method: 'POST',
+          body: JSON.stringify({ confirm: 'REVOKE' })
+        })
+        toast(`已吊销 ${result.revoked?.length || 0} 台设备`)
+      }
+      if (pending.action === 'reset-identity') {
+        await api('/api/identity/reset', {
+          method: 'POST',
+          body: JSON.stringify({ confirm: 'RESET' })
+        })
+        toast('网关身份已重置')
+      }
+      state.confirmDanger = null
+      $('modal').innerHTML = ''
+      await refresh()
+      if (state.active === 'security') await loadSecurity()
+      if (state.active === 'devices') await setTab('devices')
+    }
+  } catch (error) { toast(error.message) }
+}
+
+async function loadSecurity() {
+  const [audit, rules, workspaces] = await Promise.all([
+    api(`/api/audit?${auditQuery().toString()}`),
+    api('/api/rules'),
+    api('/api/workspaces')
+  ])
+  state.audit = audit.items || []
+  state.auditActions = audit.actions || state.auditActions
+  state.rules = rules.rules || []
+  state.workspaces = workspaces.items || []
+  if (state.active === 'security') renderSecurity()
+}
+
+let refreshInFlight = false
+
+/**
+ * One poll at a time. `setInterval` keeps firing while a slow `/api/status` is
+ * still open, and the overlapping requests pile up exactly when the gateway is
+ * already struggling — which is the moment the panel can least afford it.
+ */
+async function refresh() {
+  if (refreshInFlight) return
+  refreshInFlight = true
+  try {
+    state.status = await api('/api/status')
+    // Stamp arrival so the per-second tick can keep counting between polls
+    // instead of showing the reading's age as a stalled value.
+    state.status.fetchedAt = Date.now()
+    state.devices = state.status.devices || []
+    state.offline = false
+    trackRates(state.status)
+    renderBrand()
+    renderNav()
+    clearNotice()
+    if (state.active === 'overview') {
+      if (overviewSignature(state.status) !== state.overviewSignature) {
+        renderHead('概览')
+        renderOverview()
+      } else {
+        updateLiveOverview()
+      }
+    }
+    if (state.active === 'devices') {
+      if (devicesSignature(state.status) !== state.devicesSignature) {
+        renderHead('设备')
+        renderDevices()
+      }
+    }
+    if (state.active === 'network') {
+      // The network page used to be painted once when the tab opened, so a
+      // phone that dropped off (or moved to the tunnel) kept its old row.
+      const signature = networkSignature(state.status)
+      if (signature !== state.networkSignature && !isEditingField()) {
+        state.network = await api('/api/network')
+        renderNetwork()
+      }
+    }
+    // The sampler self-stops when nobody asks, so the panel only refreshes the
+    // monitor page while it is actually on screen.
+    if (state.active === 'monitor' && !state.monitorBusy) refreshMonitor()
+  } catch (error) {
+    if (state.status === null) renderError(error.message)
+    else showNotice(`读取失败：${error.message}`)
+  } finally {
+    refreshInFlight = false
+  }
+}
+
+/** Repaint the monitor page in place, without the status fetch that precedes it. */
+async function refreshMonitor() {
+  state.monitorBusy = true
+  try {
+    state.monitor = await api(`/api/metrics?range=${encodeURIComponent(state.monitorRange)}`)
+    if (state.active === 'monitor') renderMonitor()
+  } catch (error) {
+    showNotice(`读取指标失败：${error.message}`)
+  } finally {
+    state.monitorBusy = false
+  }
+}
+
+function renderBrand() {
+  const s = state.status
+  $('brandCount').textContent = String((s?.clients || []).length)
+  $('brandSub').textContent = `本地自研 · v${s?.version || '—'}`
+  const mode = s?.mode
+  const stateLine = mode === 'persistent'
+    ? '<div class="rstate"><i></i><b>运行中 · 常驻</b></div>'
+    : mode === 'temporary'
+      ? '<div class="rstate"><i></i><b>临时开启</b></div>'
+      : '<div class="rstate off"><i></i><b>已关闭</b></div>'
+  const where = mode === 'disabled'
+    ? '网关未监听'
+    : `局域网可达 · 端口 ${esc(s?.port || '')}`
+  $('railStatus').innerHTML = `${stateLine}
+    <div class="rline">${where}</div>
+    <div class="rline">${s?.clients?.length || 0} 台在线 · ${s?.devices?.length || 0} 台已配对</div>
+    <div class="rline lock"><svg width="13" height="13" viewBox="0 0 16 16"><use href="#i-lock"/></svg>面板仅绑定 127.0.0.1</div>`
+}
+
+async function setTab(tab) {
+  state.active = tab
+  renderNav()
+  if (state.offline) {
+    renderError(state.lastError || '无法读取插件状态')
+    return
+  }
+  const titles = {
+    overview: '概览', pairing: '配对', devices: '设备', capabilities: '能力',
+    security: '安全与审计', monitor: '监控', usage: '用量',
+    network: '网络', diagnostics: '诊断'
+  }
+  renderHead(titles[tab] || tab)
+  try {
+    if (tab === 'overview') { renderOverview(); return }
+    if (tab === 'monitor') { await loadMonitor(); return }
+    if (tab === 'usage') { await loadUsage(); return }
+    if (tab === 'pairing') {
+      if (!state.caps) state.caps = await api('/api/capabilities')
+      renderPairing(); return
+    }
+    if (tab === 'devices') {
+      const value = await api('/api/devices')
+      state.devices = value.devices || []
+      renderDevices(); return
+    }
+    if (tab === 'capabilities') {
+      state.caps = await api('/api/capabilities')
+      renderCapabilities(); return
+    }
+    if (tab === 'security') {
+      await loadSecurity(); return
+    }
+    if (tab === 'network') {
+      state.network = await api('/api/network')
+      renderNetwork(); return
+    }
+    if (tab === 'diagnostics') {
+      state.diag = await api('/api/diagnostics')
+      renderDiagnostics(); return
+    }
+  } catch (error) {
+    showNotice(`读取失败：${error.message}`)
+  }
+}
+
+async function boot() {
+  renderNav()
+  await refresh()
+  await setTab('overview')
+  pollTimer = setInterval(refresh, 4000)
+  tickTimer = setInterval(() => {
+    // Deadlines count down on every tab, not just the overview: the temporary
+    // pill lives in the header, which is always painted.
+    tickPanel()
+    if (state.active !== 'pairing' || !state.pairing) return
+    const remaining = state.pairing.expiresAt - Date.now()
+    const card = document.querySelector('.qr-card')
+    if (remaining <= 0) {
+      if (card && !card.classList.contains('expired')) renderPairing()
+      return
+    }
+    const el = document.getElementById('pairTtl')
+    if (el) el.textContent = duration(remaining)
+    const ttl = document.querySelector('.qr-card .ttl')
+    if (ttl) ttl.classList.toggle('warn', remaining <= 30000)
+  }, 1000)
+}
+boot().catch((error) => {
+  renderError(error.message)
+})
+</script>
+</body>
+</html>

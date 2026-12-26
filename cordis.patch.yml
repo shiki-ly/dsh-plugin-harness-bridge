@@ -1,0 +1,41 @@
+# dsh-plugin-harness-bridge bundle patch.
+# Inserted after the base and web layers: the plugin consumes the Host Remote
+# Gateway (`typertGateway`), the Connection Peer service and the approval /
+# user-question waterfalls. It publishes no Host service of its own.
+- insert:
+    - id: harness-bridge
+      name: 'dsh-plugin-harness-bridge'
+      config:
+        # disabled | temporary | persistent
+        # The panel can change this at runtime; the saved choice wins.
+        mode: persistent
+        # LAN listener for Harness clients. Keep the admin routes loopback-only
+        # (the server enforces it); this port is separate from dsh web.
+        lanEnabled: true
+        lanHost: 0.0.0.0
+        lanPort: 3085
+        # One-time pairing code lifetime and temporary-mode wait.
+        pairingTtlMs: 300000
+        temporaryWaitMs: 300000
+        maxClients: 8
+        # Scopes granted to a new device unless the panel narrows them.
+        defaultScopes:
+          - talk
+          - decide
+          - files.read
+          - notify
+        # Settings keys a paired phone may write (control.settings.update is
+        # default-deny). The phone's 电脑 › 搜索服务 page edits exactly these;
+        # everything else stays read-only. Provider credentials are not here.
+        settingsWritable:
+          - web.searchProvider
+          - web.fetchProvider
+          - web-search-deepseek.apiKeyEnv
+          - web-search-deepseek.model
+          - web-search-deepseek.apiVersion
+          - web-search-deepseek.maxTokens
+          - web-search-deepseek.maxUses
+          - web-deepseek-api.apiKeyEnv
+          - web-deepseek-api.baseURL
+          - web-deepseek-api.count
+          - web-deepseek-api.sendOriginalQuestion

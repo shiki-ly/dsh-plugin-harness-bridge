@@ -1,0 +1,58 @@
+{
+  "name": "dsh-plugin-harness-bridge",
+  "version": "0.15.0",
+  "description": "自研 dsh 远程桥：安全配对、会话/审批/工作区/终端/主机控制/通知全链路，带独立管理面板与审计；兼容 dsh-mobile-v1，Harness 客户端无需改动。",
+  "type": "module",
+  "main": "./lib/index.mjs",
+  "icon": "assets/icon.svg",
+  "license": "MIT",
+  "homepage": "https://github.com/shiki-ly/dsh-plugin-harness-bridge#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shiki-ly/dsh-plugin-harness-bridge.git"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "remote",
+    "gateway",
+    "mobile"
+  ],
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.4.0-alpha.2 <0.5.0-0"
+  },
+  "files": [
+    "assets",
+    "client",
+    "cordis.patch.yml",
+    "lib",
+    "PROTOCOL.md"
+  ],
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.18.1",
+    "qrcode": "^1.5.4",
+    "ws": "^8.18.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "exports": {
+    ".": "./lib/index.mjs",
+    "./client": "./client/client.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  }
+}
