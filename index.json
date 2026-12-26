@@ -1,0 +1,65 @@
+{
+  "format": 1,
+  "title": {
+    "en": "Harness Bridge plugins",
+    "zh": "Harness Bridge 插件"
+  },
+  "description": {
+    "en": "Plugins for the Harness client.",
+    "zh": "Harness 客户端配套插件。"
+  },
+  "metadata": {
+    "categories": {
+      "remote": {
+        "title": {
+          "en": "Remote & Mobile",
+          "zh": "远程与移动"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "dsh-plugin-harness-bridge",
+      "title": {
+        "en": "Harness Bridge",
+        "zh": "Harness Bridge"
+      },
+      "description": {
+        "en": "Remote bridge for DeepSeek Harness: pair a phone and reach sessions, approvals, files, terminal and host controls through scoped access, with an in-dsh admin panel and audit log.",
+        "zh": "DeepSeek Harness 远程桥：手机扫码配对后按作用域访问会话、审批、文件、终端与主机控制，自带 dsh 内管理面板与审计。"
+      },
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDY0IDY0Ij4KICA8ZGVmcz4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNFMDhBNkQiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjQjk1NDJGIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogIDwvZGVmcz4KICA8cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxNSIgZmlsbD0idXJsKCNnKSIvPgogIDxwYXRoIGQ9Ik0xNiA0NVYyN000OCA0NVYyN00xNiAzNEMyMi41IDI0LjUgNDEuNSAyNC41IDQ4IDM0IiBmaWxsPSJub25lIiBzdHJva2U9IiNGRkZGRkYiIHN0cm9rZS13aWR0aD0iMy4yIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KICA8Y2lyY2xlIGN4PSIzMiIgY3k9IjM0IiByPSI0IiBmaWxsPSIjRkZGRkZGIi8+Cjwvc3ZnPgo=",
+      "author": "shiki-ly",
+      "homepage": "https://github.com/shiki-ly/dsh-plugin-harness-bridge#readme",
+      "repository": {
+        "url": "https://github.com/shiki-ly/dsh-plugin-harness-bridge"
+      },
+      "metadata": {
+        "category": "remote",
+        "keywords": [
+          "deepseek-harness",
+          "dsh",
+          "dsh-plugin",
+          "remote",
+          "gateway",
+          "mobile"
+        ]
+      },
+      "versions": [
+        {
+          "version": "0.15.0",
+          "publishTimestamp": 1798305745,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/shiki-ly/dsh-plugin-harness-bridge",
+            "commit": "f210a9fc73bc3a79b9e53b63ac3a90f128079fde"
+          },
+          "engines": {
+            "dsh": ">=0.4.0-alpha.2 <0.5.0-0"
+          }
+        }
+      ]
+    }
+  ]
+}
